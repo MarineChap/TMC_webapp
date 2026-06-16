@@ -1,3 +1,12 @@
 .env
-assets
-data
+node_modules
+
+# Uploaded images (runtime content) are never versioned, but app branding
+# assets (logo…) under assets/branding/ are.
+assets/*
+!assets/branding/
+
+# Runtime data must never be versioned (it would overwrite the production
+# database/logs on the Pi at every git pull). Only the seed example is tracked.
+data/*
+!data/db.example.json

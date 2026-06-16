@@ -2,6 +2,50 @@
 
 Ce guide explique comment déployer et faire fonctionner cette application de manière optimale sur une Raspberry Pi 4 avec Node.js 20+.
 
+## 0. Données de production (IMPORTANT — à lire en premier)
+
+Les données runtime ne sont **pas** versionnées dans git :
+- `data/db.json` — la base de données
+- `data/logs.json` — les journaux d'activité
+- `assets/images/` — les images uploadées depuis l'app
+
+Seul `data/db.example.json` (une base vide) est dans le dépôt. Au premier démarrage,
+le serveur crée `data/db.json` à partir de cette graine s'il n'existe pas — il **n'écrase
+jamais** une base existante.
+
+### Migration unique (à faire UNE fois sur la Pi)
+
+Avant ce changement, `data/db.json` était suivi par git : un `git pull` écrasait la vraie
+base. La première mise à jour qui contient ce changement nécessite ces étapes **sur la Pi**,
+pour ne pas perdre la prod :
+
+```bash
+cd ~/TMC_webapp                     # dossier du dépôt sur la Pi
+cp data/db.json   ~/db.PROD.json    # 1. SAUVEGARDE de la vraie base
+cp data/logs.json ~/logs.PROD.json
+
+git fetch origin
+git reset --hard origin/main        # 2. aligne le code (db.json disparaît du suivi)
+
+cp ~/db.PROD.json   data/db.json     # 3. RESTAURE la vraie base (désormais non suivie)
+cp ~/logs.PROD.json data/logs.json
+```
+
+Après ça, `data/db.json` est ignoré par git : les `git pull` suivants n'y toucheront
+**plus jamais**. (Remplacez `main` par votre branche si différente.)
+
+### Mise à jour normale (après la migration)
+
+```bash
+cd ~/TMC_webapp
+git pull
+npm install --production            # seulement si les dépendances ont changé
+npm run build                       # ou transférez dist/ buildé sur PC (voir §2)
+pm2 restart tmc-app                 # ou: npm start
+```
+
+`data/` et `assets/images/` ne sont jamais touchés par ces commandes : la prod est en sécurité.
+
 ## 1. Accès au Réseau Local
 
 L'application est maintenant configurée pour être accessible via l'adresse IP de votre Raspberry Pi.
@@ -24,7 +68,9 @@ Le build (Vite + TypeScript) consomme beaucoup de RAM. Il est plus efficace de b
    npm run build          # Compile le frontend dans dist/client
    npm run build:server   # Compile le backend dans dist/server
    ```
-2. Transférez le dossier `dist`, `data`, `assets` et `package.json` sur la Pi (via `scp` ou clé USB).
+2. Transférez **uniquement** `dist`, `package.json` et `package-lock.json` sur la Pi.
+   ⚠️ Ne copiez **jamais** `data/` ni `assets/images/` sur une Pi déjà en service : ce sont
+   les données de production (base, logs, images uploadées). Les écraser détruit la prod.
 3. Sur la Pi :
    ```bash
    npm install --production

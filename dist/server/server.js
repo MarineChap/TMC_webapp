@@ -15,8 +15,10 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 8001;
 const DB_FILE = path.join(PROJECT_ROOT, 'data/db.json');
+const DB_SEED_FILE = path.join(PROJECT_ROOT, 'data/db.example.json');
 const LOG_FILE = path.join(PROJECT_ROOT, 'data/logs.json');
 const UPLOAD_DIR = path.join(PROJECT_ROOT, 'assets/images');
+const EMPTY_DB = { chiefMessages: [], amicalistMessages: [], recruits: [], events: [], flashNews: [], sdmisNews: [] };
 const TOMTOM_API_KEY = process.env.TOMTOM_API_KEY;
 // Authentification par mot de passe unique (pas de comptes individuels).
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
@@ -33,6 +35,25 @@ app.use(cors());
 app.use(express.json());
 // Ensure directories exist
 fs.mkdir(UPLOAD_DIR, { recursive: true }).catch(console.error);
+// Seed an empty database on a fresh install (db.json is never versioned, so a
+// brand-new deployment starts without it). This NEVER overwrites an existing
+// production database.
+async function seedDbIfMissing() {
+    await fs.mkdir(path.dirname(DB_FILE), { recursive: true });
+    try {
+        await fs.access(DB_FILE);
+    }
+    catch {
+        let seed = JSON.stringify(EMPTY_DB, null, 2);
+        try {
+            seed = await fs.readFile(DB_SEED_FILE, 'utf-8');
+        }
+        catch { /* use EMPTY_DB */ }
+        await fs.writeFile(DB_FILE, seed, 'utf-8');
+        console.log('Created data/db.json from seed (fresh install).');
+    }
+}
+seedDbIfMissing().catch(console.error);
 // Static file serving
 app.use('/assets', express.static(path.join(PROJECT_ROOT, 'assets')));
 app.use('/css', express.static(path.join(PROJECT_ROOT, 'css')));
@@ -57,7 +78,7 @@ async function loadDb() {
     }
     catch (e) {
         if (e.code === 'ENOENT') {
-            return { chiefMessages: [], amicalistMessages: [], recruits: [], events: [], flashNews: [] };
+            return { ...EMPTY_DB };
         }
         throw e;
     }
