@@ -88,7 +88,50 @@
       "description": "ddd"
     }
   ],
-  "events": [],
+  "events": [
+    {
+      "date": "2026-06-20T09:00",
+      "title": "Manœuvre incendie mensuelle",
+      "description": "Exercice de lance et de mise en œuvre du fourgon. Tenue de feu complète obligatoire."
+    },
+    {
+      "date": "2026-06-21T14:30",
+      "title": "Journée portes ouvertes",
+      "description": "Accueil du public à la caserne : démonstrations, parcours sportif et stand de prévention.",
+      "image": "assets/images/BANNIERE-FB-2.jpg"
+    },
+    {
+      "date": "2026-06-27T08:00",
+      "title": "Formation secours routier",
+      "description": "Désincarcération et techniques de calage. Encadrée par l'équipe SR du SDMIS."
+    },
+    {
+      "date": "2026-07-04T19:00",
+      "title": "Assemblée de l'Amicale",
+      "description": "Bilan de l'année et préparation de la fête de la caserne. Adhésion à jour souhaitée."
+    },
+    {
+      "date": "2026-07-11T10:00",
+      "title": "Recyclage PSE1 / PSE2",
+      "description": "Révision des gestes de secours à personne et mises en situation."
+    },
+    {
+      "date": "2026-07-13T20:30",
+      "title": "Garde du 14 juillet",
+      "description": "Dispositif renforcé pour le feu d'artifice communal. Inscriptions sur le planning partagé.",
+      "image": "assets/images/PXL_20260309_200217993.jpg"
+    },
+    {
+      "date": "2026-07-19T09:30",
+      "title": "Sport collectif & cohésion",
+      "description": "Matinée sportive ouverte à tous les engagés, suivie d'un barbecue."
+    },
+    {
+      "date": "2026-08-02T08:30",
+      "title": "Exercice feu de forêt",
+      "description": "Manœuvre conjointe avec les casernes voisines sur le secteur des coteaux."
+    }
+  ],
   "flashNews": [],
   "sdmisNews": []
 }

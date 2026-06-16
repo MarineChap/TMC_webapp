@@ -200,7 +200,7 @@ nav ul {
     box-shadow: var(--card-shadow);
     display: flex;
     flex-direction: column;
-    overflow-y: auto;
+    overflow: hidden;
     transition: all 0.8s ease-in-out;
     opacity: 1;
 }
@@ -845,18 +845,21 @@ section h2::after {
     flex-shrink: 0;
 }
 
+/* Events area is a bounded box that holds auto-rotating pages of events,
+   so every event is shown in turn without scrolling off a TV screen. */
 .event-indicators-container {
     position: relative;
-    flex: none !important;
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
     height: auto !important;
-    padding-bottom: 40px !important;
-    /* Space for indicators at the bottom */
+    padding-bottom: 28px !important;
+    /* Space for the page indicators at the bottom */
 }
 
 .event-indicators .indicator {
     background: rgba(255, 255, 255, 0.4);
-    width: 14px;
-    height: 14px;
+    width: 11px;
+    height: 11px;
 }
 
 .event-indicators .indicator.active {
@@ -867,47 +870,72 @@ section h2::after {
 
 .events-row {
     display: none;
-    /* Hide old row logic, we use slides now */
 }
 
-/* Flat list mode — higher specificity (1,3,0) beats #events-carousel .carousel-slide.active (1,2,0) */
-#events-carousel .carousel-slide.active.events-flat-list {
+/* One page of events fills the column; only the active page is shown. */
+.events-page {
+    display: none;
+}
+
+#events-carousel .carousel-slide.events-page.active {
     display: flex;
     flex-direction: column;
-    gap: 1vh;
+    gap: 2.4vh;
+    /* generous space between events */
     width: 100%;
-    height: auto;
+    height: 100%;
+    justify-content: center;
+    /* centre the group; cards keep their natural height (no stretching) */
 }
 
-#events-carousel .events-flat-list .event-card {
-    flex: none;
+.events-empty {
+    margin: auto 0;
+    text-align: center;
     width: 100%;
-    height: auto;
-}
-
-/* Ensure slides in events area use the full space */
-#events-carousel .carousel-slide.active {
-    display: flex;
-    flex-direction: row;
-    gap: 1.5vw;
-    justify-content: flex-start;
-    align-items: stretch;
-    height: auto;
-    width: 100%;
+    color: #fff;
+    opacity: 0.75;
 }
 
 .event-card {
-    flex: 0 0 48%;
-    /* 2 cards per slide in sidebar */
-    background: rgba(255, 255, 255, 0.12);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    padding: 1vh 0.8vw !important;
-    border-radius: 20px;
+    flex: 0 0 auto;
+    /* natural height — events are never stretched to fill the column */
+    width: 100%;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-left: 3px solid var(--accent-gold);
+    padding: 1.4vh 1.1vw !important;
+    border-radius: 12px;
     display: flex;
     flex-direction: column;
-    height: auto;
+    gap: 0.9vh;
     min-width: 0;
-    backdrop-filter: blur(10px);
+    backdrop-filter: blur(6px);
+}
+
+/* ---- Event with an affiche (poster) ---- */
+/* The poster is shown large (≈ two events tall), so it stands out and the
+   pagination naturally gives it two events' worth of room. */
+.event-card.has-affiche {
+    padding: 0 !important;
+    overflow: hidden;
+    gap: 0;
+}
+
+.event-affiche {
+    width: 100%;
+    height: auto;
+    max-height: 34vh;
+    object-fit: contain;
+    background: rgba(0, 0, 0, 0.18);
+    border-radius: 0;
+}
+
+.event-card.has-affiche .event-meta {
+    flex: 0 0 auto;
+    padding: 1vh 1.1vw;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3vh;
 }
 
 

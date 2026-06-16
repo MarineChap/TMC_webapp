@@ -633,22 +633,81 @@ function bindFitListeners(): void {
 
 function renderEvents(events: EventItem[]) {
     const carousel = document.getElementById('events-carousel');
-    const section = document.getElementById('events-section');
     if (!carousel) return;
 
     if (!events || events.length === 0) {
-        carousel.innerHTML = '<p style="text-align: center; opacity: 0.7; width: 100%; color: white;">Aucun événement prévu.</p>';
+        carousel.innerHTML = '<p class="events-empty">Aucun événement prévu.</p>';
         return;
     }
 
     const sortedEvents = [...events].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
-    section?.classList.remove('carousel-mode');
+    // Render every event into one measuring page, then split into pages that
+    // fit the column height so all events are shown across auto-rotating pages.
     carousel.innerHTML = `
-        <div class="carousel-slide active events-flat-list">
-            ${sortedEvents.map(event => renderEventCard(event)).join('')}
+        <div class="carousel-slide events-page active" id="events-measure">
+            ${sortedEvents.map(renderEventCard).join('')}
         </div>
+        <div class="carousel-indicators event-indicators"></div>
     `;
+
+    requestAnimationFrame(() => paginateEvents(carousel, sortedEvents));
+}
+
+/** Split events into pages that fit the column, then auto-rotate through them. */
+function paginateEvents(carousel: HTMLElement, events: EventItem[]) {
+    const measure = document.getElementById('events-measure');
+    // On narrow screens the page scrolls naturally — keep one page with all events.
+    if (!measure || window.innerWidth <= 1024) return;
+
+    // Wait for affiche images to load before measuring, otherwise their cards are
+    // measured too short and the pages overflow (clipping the text below a poster).
+    const pendingImgs = (Array.from(measure.querySelectorAll('img')) as HTMLImageElement[])
+        .filter(img => !img.complete || img.naturalHeight === 0);
+    if (pendingImgs.length) {
+        let remaining = pendingImgs.length;
+        const onSettled = () => { if (--remaining === 0) paginateEvents(carousel, events); };
+        pendingImgs.forEach(img => {
+            img.addEventListener('load', onSettled, { once: true });
+            img.addEventListener('error', onSettled, { once: true });
+        });
+        return;
+    }
+
+    const avail = measure.clientHeight;
+    if (avail <= 0) return;
+    const gap = parseFloat(getComputedStyle(measure).rowGap) || 0;
+    const cards = Array.from(measure.children) as HTMLElement[];
+
+    // Pack events by their natural height into pages that fit the column. Events
+    // with an affiche are naturally tall (see styles.css), so a poster takes
+    // roughly two events' worth of room without ever overflowing.
+    const pages: EventItem[][] = [];
+    let current: EventItem[] = [];
+    let used = 0;
+    events.forEach((event, i) => {
+        const h = cards[i].offsetHeight;
+        const add = h + (current.length ? gap : 0);
+        if (current.length && used + add > avail) {
+            pages.push(current);
+            current = [];
+            used = 0;
+        }
+        used += h + (current.length ? gap : 0);
+        current.push(event);
+    });
+    if (current.length) pages.push(current);
+
+    carousel.innerHTML = `
+        ${pages.map((page, idx) => `
+            <div class="carousel-slide events-page ${idx === 0 ? 'active' : ''}">
+                ${page.map(renderEventCard).join('')}
+            </div>`).join('')}
+        <div class="carousel-indicators event-indicators"></div>
+    `;
+
+    // Only auto-rotate when there is more than one page.
+    if (pages.length > 1) initCarousel('events-carousel');
 }
 
 function renderEventCard(event: EventItem): string {
@@ -668,13 +727,24 @@ function renderEventCard(event: EventItem): string {
         console.error("Error formatting date:", e);
     }
 
+    const meta = `
+        <div class="event-date">${formattedDate}</div>
+        ${event.title ? `<h3 class="event-title">${event.title}</h3>` : ''}`;
+
+    // Event with a poster: the affiche dominates the card, date + title beneath.
+    if (event.image && IMAGE_EXT.test(event.image)) {
+        return `
+            <div class="event-card has-affiche">
+                <img class="event-affiche" src="${event.image}" alt="${event.title || 'Affiche'}">
+                <div class="event-meta">${meta}</div>
+            </div>
+        `;
+    }
+
     return `
         <div class="event-card">
-            <div class="event-date">${formattedDate}</div>
-            ${event.title ? `<h3 class="event-title">${event.title}</h3>` : ''}
-            <div class="event-body">
-                ${(event.description || '').trim() ? `<p class="event-desc">${event.description}</p>` : ''}
-            </div>
+            ${meta}
+            ${(event.description || '').trim() ? `<p class="event-desc">${event.description}</p>` : ''}
         </div>
     `;
 }
@@ -787,13 +857,16 @@ function initCarousel(carouselId: string) {
             });
         }
 
-        // Apply expand animation class
-        const leftColumn = document.querySelector('.left-column');
-        if (leftColumn) {
-            if (isTrafficSlide) {
-                leftColumn.classList.add('map-active');
-            } else {
-                leftColumn.classList.remove('map-active');
+        // Apply expand animation class (main carousel only — the events
+        // carousel must not touch the left column's map state).
+        if (carouselId === 'main-carousel') {
+            const leftColumn = document.querySelector('.left-column');
+            if (leftColumn) {
+                if (isTrafficSlide) {
+                    leftColumn.classList.add('map-active');
+                } else {
+                    leftColumn.classList.remove('map-active');
+                }
             }
         }
 
@@ -1074,7 +1147,8 @@ function renderFormFields(category: string, container: HTMLElement) {
             fields = [
                 { name: 'date', label: 'Date et Heure', type: 'datetime-local' },
                 { name: 'title', label: 'Titre', type: 'text' },
-                { name: 'description', label: 'Description', type: 'textarea' }
+                { name: 'description', label: 'Description', type: 'textarea' },
+                { name: 'image', label: 'Affiche (Optionnel)', type: 'file' }
             ];
             break;
         case 'flashNews':
