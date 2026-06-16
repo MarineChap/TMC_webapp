@@ -586,6 +586,24 @@ section h2::after {
     transform: scale(1.15);
 }
 
+/* Per-category navigation dots (main carousel) — a subtle, muted hue per
+   type of info, harmonised with the institutional palette. */
+.indicator[data-cat] {
+    background: var(--dot, var(--primary-red));
+}
+
+.indicator[data-cat].active {
+    background: var(--dot, var(--accent-gold));
+    box-shadow: 0 0 8px color-mix(in srgb, var(--dot, var(--accent-gold)) 55%, transparent);
+}
+
+.indicator[data-cat="chief"]    { --dot: #c79a48; } /* Encadrement · laiton  */
+.indicator[data-cat="amicale"]  { --dot: #c0795a; } /* Amicale · terre cuite */
+.indicator[data-cat="sdmis"]    { --dot: #6f86a6; } /* SDMIS · ardoise        */
+.indicator[data-cat="recruits"] { --dot: #7f9b6a; } /* Recrues · olive        */
+.indicator[data-cat="weather"]  { --dot: #5fa7a0; } /* Météo · sarcelle       */
+.indicator[data-cat="traffic"]  { --dot: #b15a3f; } /* Circulation · rouille  */
+
 /* Recruits & traffic keep a column flow inside the bounded box */
 [data-slide-type="recruits"] .carousel-slide-content,
 [data-slide-type="traffic"] .carousel-slide-content {

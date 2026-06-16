@@ -161,7 +161,7 @@ function renderMainCarousel(data: DbData) {
     trafficMarkersLayer = null;
     trafficIncidentControl = null;
 
-    const slides: { title: string, content: string, type?: string }[] = [];
+    const slides: { title: string, content: string, type?: string, category?: string }[] = [];
 
     // Add Chief Messages
     data.chiefMessages.forEach(msg => {
@@ -169,7 +169,8 @@ function renderMainCarousel(data: DbData) {
         slides.push({
             title: "Messages Encadrement",
             content: renderStandardSlide(msg),
-            type: hasImage ? 'message-image' : 'message'
+            type: hasImage ? 'message-image' : 'message',
+            category: 'chief'
         });
     });
 
@@ -179,7 +180,8 @@ function renderMainCarousel(data: DbData) {
         slides.push({
             title: "Messages Amicale",
             content: renderStandardSlide(msg),
-            type: hasImage ? 'message-image' : 'message'
+            type: hasImage ? 'message-image' : 'message',
+            category: 'amicale'
         });
     });
 
@@ -190,7 +192,8 @@ function renderMainCarousel(data: DbData) {
             slides.push({
                 title: "Nouvelles du SDMIS",
                 content: renderStandardSlide(msg),
-                type: hasImage ? 'message-image' : 'message'
+                type: hasImage ? 'message-image' : 'message',
+                category: 'sdmis'
             });
         });
     }
@@ -219,7 +222,8 @@ function renderMainCarousel(data: DbData) {
                     `).join('')}
                 </div>
             `,
-            type: 'recruits'
+            type: 'recruits',
+            category: 'recruits'
         });
     });
 
@@ -236,7 +240,8 @@ function renderMainCarousel(data: DbData) {
                 <div id="carousel-weather-alerts" class="weather-slide-alerts"></div>
             </div>
         `,
-        type: 'weather'
+        type: 'weather',
+        category: 'weather'
     });
 
     // Add Traffic Page
@@ -249,13 +254,15 @@ function renderMainCarousel(data: DbData) {
                 </div>
             </div>
         `,
-        type: 'traffic'
+        type: 'traffic',
+        category: 'traffic'
     });
 
     slides.forEach((slideData, index) => {
         const slide = document.createElement('div');
         slide.className = `carousel-slide ${index === 0 ? 'active' : ''}`;
         if (slideData.type) slide.dataset.slideType = slideData.type;
+        if (slideData.category) slide.dataset.category = slideData.category;
         slide.innerHTML = `
             <h2 class="carousel-section-title">${slideData.title}</h2>
             ${slideData.content}
@@ -731,9 +738,12 @@ function initCarousel(carouselId: string) {
     // Generate Indicators
     if (indicatorsContainer) {
         indicatorsContainer.innerHTML = ''; // Clear existing
-        slides.forEach((_, index) => {
+        slides.forEach((slide, index) => {
             const indicator = document.createElement('div');
             indicator.className = `indicator ${index === 0 ? 'active' : ''}`;
+            // Tint the dot by the slide's info category (see styles.css).
+            const cat = (slide as HTMLElement).dataset.category;
+            if (cat) indicator.dataset.cat = cat;
             indicator.addEventListener('click', () => {
                 state.currentIndex = index;
                 showSlide(state.currentIndex);
