@@ -46,7 +46,33 @@ pm2 restart tmc-app                 # ou: npm start
 
 `data/` et `assets/images/` ne sont jamais touchés par ces commandes : la prod est en sécurité.
 
-## 1. Accès au Réseau Local
+## 1. Installation des prérequis (Node.js, npm, et Vite)
+
+Sur une Raspberry Pi 4 (sous Raspberry Pi OS/Debian), il est recommandé d'installer une version récente de Node.js (v20+) via le dépôt NodeSource. La version par défaut d'apt est souvent trop ancienne. `npm` est installé automatiquement avec Node.js.
+
+```bash
+# 1. Mettre à jour le système
+sudo apt update && sudo apt upgrade -y
+
+# 2. Ajouter le dépôt NodeSource pour Node.js 20.x
+curl -fsSL https://deb.nodesource.com/setup_20.x -o nodesource_setup.sh
+sudo -E bash nodesource_setup.sh
+
+# 3. Installer Node.js et npm
+sudo apt install -y nodejs
+
+# 4. Vérifier l'installation
+node -v   # Doit afficher v20.x.x
+npm -v    # Doit afficher la version de npm
+
+# 5. Installer Vite
+# Dans la plupart des cas, executer la commande `npm install` dans le repository 
+# téléchargera Vite localement si c'est listé dans package.json.
+# Pour le rendre disponible globalement (optionnel) :
+sudo npm install -g vite
+```
+
+## 2. Accès au Réseau Local
 
 L'application est maintenant configurée pour être accessible via l'adresse IP de votre Raspberry Pi.
 
@@ -56,7 +82,7 @@ L'application est maintenant configurée pour être accessible via l'adresse IP 
 Pour trouver l'IP de votre Pi, tapez `hostname -I` dans le terminal de la Pi.
 L'URL sera alors `http://<VOTRE_IP>:5173` en mode dev ou `http://<VOTRE_IP>:8001` en mode production.
 
-## 2. Stratégie de Build Efficient
+## 3. Stratégie de Build Efficient
 
 Pour éviter de surcharger les ressources (CPU/RAM) de la Raspberry Pi lors du build, voici les deux approches recommandées :
 
@@ -92,20 +118,32 @@ Si vous devez builder directement sur la Pi, assurez-vous d'avoir assez de mémo
    npm run build:server
    ```
 
-## 3. Exécution en Production
+## 4. Exécution en Production
 
 En production, n'utilisez pas `npm run dev` ou `tsx`. Utilisez Node directement sur les fichiers compilés pour économiser de la RAM et du CPU.
 
 - **Démarrage direct** : `npm start` (lance `node dist/server/server.js`)
-- **Gestionnaire de processus (PM2)** : Recommandé pour maintenir l'app active au reboot.
+- **Gestionnaire de services (systemd)** : Recommandé pour maintenir l'app active au redémarrage de la Raspberry Pi.
+  Nous avons créé un fichier `tmc-app.service` à la racine de l'application.
+
   ```bash
-  sudo npm install -g pm2
-  pm2 start dist/server/server.js --name "tmc-app"
-  pm2 save
-  pm2 startup
+  # 1. Copier le service dans le système
+  sudo cp tmc-app.service /etc/systemd/system/
+
+  # 2. Recharger systemd
+  sudo systemctl daemon-reload
+
+  # 3. Activer le service (démarrage automatique)
+  sudo systemctl enable tmc-app
+
+  # 4. Démarrer le service maintenant
+  sudo systemctl start tmc-app
+
+  # Pour voir le statut : sudo systemctl status tmc-app
+  # Pour voir les logs : journalctl -u tmc-app -f
   ```
 
-## 4. Docker (Optionnel)
+## 5. Docker (Optionnel)
 La Raspberry Pi 4 gère très bien Docker. Vous pouvez créer une image légère basée sur `node:20-alpine` pour isoler les dépendances et faciliter le déploiement.
 
 ---

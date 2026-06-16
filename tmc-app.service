@@ -1,0 +1,30 @@
+[Unit]
+Description=TMC Web App Service
+# Assure que le réseau est disponible avant de démarrer l'application
+After=network.target
+
+[Service]
+Type=simple
+# Remplacez "marine" par votre nom d'utilisateur Pi actuel (par défaut c'est souvent "pi" ou votre propre nom d'utilisateur)
+User=marine
+# Chemin absolu vers votre application
+WorkingDirectory=/home/marine/Documents/TMC_webapp
+
+# Commande pour démarrer l'application (suppose que node et npm sont dans le PATH standard)
+ExecStart=/usr/bin/npm start
+
+# Redémarre l'application automatiquement si elle plante
+Restart=on-failure
+RestartSec=10
+
+# Définit l'environnement de production
+Environment=NODE_ENV=production
+
+# Redirection optionnelle des logs standard et des erreurs (systemd gère déjà cela dans journalctl par défaut)
+StandardOutput=syslog
+StandardError=syslog
+SyslogIdentifier=tmc-app
+
+[Install]
+# Assure que le service démarre au démarrage du système
+WantedBy=multi-user.target
