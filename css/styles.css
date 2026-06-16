@@ -1,18 +1,33 @@
 :root {
-    --primary-red: #b71c1c;
-    /* Deep firehouse red */
-    --primary-red-glow: rgba(183, 28, 28, 0.4);
-    --accent-gold: #fbc02d;
-    /* Refined golden yellow */
-    --accent-gold-glow: rgba(251, 192, 45, 0.4);
-    --text-dark: #1a1a1a;
-    --text-light: #ffffff;
-    --bg-light: #f5f5f7;
-    --glass-bg: rgba(255, 255, 255, 0.7);
-    --glass-border: rgba(255, 255, 255, 0.4);
-    --card-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.08);
-    --font-main: 'Inter', sans-serif;
-    --border-radius: 20px;
+    /* --- La Caserne · Refined Institutional palette --- */
+    --primary-red: #9e1b1b;
+    /* Deep, authoritative ember red */
+    --red-deep: #771414;
+    --red-bright: #c0392b;
+    /* reserved for urgent states */
+    --primary-red-glow: rgba(119, 20, 20, 0.30);
+    --accent-gold: #c79a48;
+    /* Restrained brass — replaces neon yellow */
+    --accent-gold-soft: #d8b878;
+    --accent-gold-glow: rgba(199, 154, 72, 0.32);
+
+    --ink: #20180f;
+    --text-dark: #241b12;
+    --text-light: #faf6ee;
+    --bg-light: #efe9dc;
+    /* warm paper */
+    --bg-deep: #18130d;
+    /* ink panel behind images */
+
+    --glass-bg: rgba(252, 249, 242, 0.82);
+    --glass-border: rgba(120, 92, 50, 0.18);
+    --hairline: rgba(36, 27, 18, 0.12);
+    --card-shadow: 0 14px 40px -12px rgba(46, 30, 14, 0.22), 0 2px 6px rgba(46, 30, 14, 0.06);
+
+    --font-display: 'Archivo', system-ui, sans-serif;
+    --font-body: 'Spectral', Georgia, serif;
+    --font-main: var(--font-body);
+    --border-radius: 16px;
 }
 
 * {
@@ -28,26 +43,39 @@ body {
 }
 
 body {
-    font-family: var(--font-main);
+    font-family: var(--font-body);
     color: var(--text-dark);
     font-size: 1.1rem;
     line-height: 1.6;
     background-color: var(--bg-light);
-    background-image: url('../assets/background-pattern.png');
-    background-repeat: repeat;
-    background-size: 600px;
+    /* Warm paper texture, generated in CSS (no external asset) */
+    background-image:
+        radial-gradient(circle at 18% 12%, rgba(199, 154, 72, 0.10), transparent 42%),
+        radial-gradient(circle at 86% 88%, rgba(119, 20, 20, 0.06), transparent 46%),
+        linear-gradient(180deg, #f3eee2 0%, #e9e2d2 100%);
     background-attachment: fixed;
-    background-blend-mode: overlay;
     display: flex;
     flex-direction: column;
+}
+
+/* Fine grain overlay for paper depth */
+body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: -1;
+    opacity: 0.5;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
 }
 
 h1,
 h2,
 h3 {
-    font-weight: 700;
+    font-family: var(--font-display);
+    font-weight: 800;
     margin-bottom: 1rem;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.01em;
 }
 
 a {
@@ -73,29 +101,36 @@ img.emoji {
 
 /* Header - Full Width */
 header {
-    background: rgba(183, 28, 28, 0.95);
-    backdrop-filter: blur(15px);
-    -webkit-backdrop-filter: blur(15px);
+    background:
+        linear-gradient(180deg, var(--primary-red) 0%, var(--red-deep) 100%);
     color: var(--text-light);
-    padding: 0.5rem 4vw;
+    padding: 0.7rem 4vw;
     display: flex;
     justify-content: space-between;
     align-items: center;
     position: sticky;
     top: 0;
     z-index: 1000;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+    /* Brass institutional rule along the bottom edge */
+    border-bottom: 3px solid var(--accent-gold);
+    box-shadow: 0 6px 24px -6px rgba(46, 12, 12, 0.45);
 }
 
 header .logo {
+    font-family: var(--font-display);
     font-size: 1.3rem;
     /* Fallback */
-    font-size: clamp(1.1rem, 2vw, 1.5rem);
+    font-size: clamp(1.1rem, 2vw, 1.6rem);
     font-weight: 800;
+    letter-spacing: 0.01em;
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 14px;
+    text-transform: uppercase;
+}
+
+header .logo img {
+    border-radius: 0;
 }
 
 header .logo span {
@@ -156,11 +191,13 @@ nav ul {
 .horizontal-events-section {
     flex: 1;
     min-height: 0;
-    background: var(--primary-red);
+    background:
+        linear-gradient(165deg, var(--primary-red) 0%, var(--red-deep) 100%);
     color: var(--text-light);
     border-radius: var(--border-radius);
-    padding: 1vh 0.5vw;
-    box-shadow: 0 15px 40px var(--primary-red-glow);
+    border-top: 3px solid var(--accent-gold);
+    padding: 1.4vh 1vw;
+    box-shadow: var(--card-shadow);
     display: flex;
     flex-direction: column;
     overflow-y: auto;
@@ -212,13 +249,15 @@ section {
 }
 
 section h2 {
+    font-family: var(--font-display);
     color: var(--primary-red);
     font-size: 1.4rem;
     /* Fallback */
     font-size: clamp(1.2rem, 1.8vw, 1.8rem);
-    /* Slightly smaller */
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+    font-weight: 700;
     margin-bottom: 0.5vh;
-    /* Reduced margin */
     display: flex;
     align-items: center;
     gap: 15px;
@@ -234,12 +273,12 @@ section h2::after {
 /* Glass Panels / Carousel */
 .carousel-section {
     background: var(--glass-bg);
-    backdrop-filter: blur(25px);
-    -webkit-backdrop-filter: blur(25px);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
     border: 1px solid var(--glass-border);
     border-radius: var(--border-radius);
     box-shadow: var(--card-shadow);
-    padding: 0.4vh 1vw;
+    padding: 1.2vh 1.2vw;
     text-align: center;
     flex: 1;
     min-height: 0;
@@ -253,29 +292,32 @@ section h2::after {
 }
 
 .carousel-section-title {
-    font-size: clamp(0.9rem, 1.3vw, 1.5rem);
+    font-family: var(--font-display);
+    font-size: clamp(0.8rem, 1.2vw, 1.35rem);
     color: var(--primary-red);
     text-transform: uppercase;
-    letter-spacing: 2px;
-    font-weight: 800;
+    letter-spacing: 0.2em;
+    font-weight: 700;
     flex-shrink: 0;
     text-align: left;
-    padding: 0.2vh 0 0.1vh 0;
+    padding: 0.2vh 0 0.8vh 0;
+    display: flex;
+    align-items: center;
+    gap: 0.7em;
 }
 
-.carousel-section-title::after {
+/* Brass institutional tick before each section label */
+.carousel-section-title::before {
     content: '';
-    display: block;
-    width: 60px;
-    height: 4px;
+    flex: none;
+    width: 26px;
+    height: 3px;
     background: var(--accent-gold);
-    margin-top: 5px;
 }
 
 .carousel-container {
     width: 100%;
     max-width: 100%;
-    /* Changed from 1000px to 100% */
     margin: 0 auto;
     flex: 1;
     display: flex;
@@ -284,10 +326,9 @@ section h2::after {
     overflow: hidden;
 }
 
-
 .carousel-slide {
     display: none;
-    animation: fadeIn 0.8s ease;
+    animation: fadeIn 0.7s ease;
 }
 
 .carousel-slide.active {
@@ -296,91 +337,57 @@ section h2::after {
     justify-content: flex-start;
     height: 100%;
     min-height: 0;
+    position: relative;
+    gap: 0.4vh;
 }
 
+/* =====================================================================
+   UNIFIED, SELF-FITTING SLIDE LAYOUT
+   One bounded box (.carousel-slide-content) fills the remaining height.
+   Every content variant keeps everything visible — images use
+   object-fit:contain inside bounded frames, text never scrolls
+   (JS fits font-size to the box). No absolute-positioned overlays.
+   ===================================================================== */
 .carousel-slide-content {
-    display: flex;
-    flex-direction: column;
     flex: 1;
-    width: 100%;
-    gap: 0.8vh;
     min-height: 0;
-    align-items: center;
-    justify-content: center;
-}
-
-.carousel-text-content {
-    flex: 0 0 auto;
     width: 100%;
-    overflow-y: auto;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
+    gap: 1.2vh;
+    overflow: hidden;
 }
 
-.carousel-big-image {
-    flex: 1 1 0;
-    min-height: 0;
+/* ---- Shared text block (bounded, never scrolls — JS scales font) ---- */
+.slide-text {
     width: 100%;
-    max-height: none;
-    object-fit: contain;
-    border-radius: 12px;
-}
-
-.carousel-slide-content.only-image {
-    justify-content: stretch;
-    align-items: stretch;
-}
-
-.carousel-slide-content.only-image .carousel-big-image {
-    flex: 1 1 0;
+    max-height: 100%;
     min-height: 0;
-    width: 100%;
-    height: 0; /* flex will control height via flex-grow */
-}
-
-.event-card.only-image img {
-    margin-bottom: 0 !important;
-}
-
-.carousel-slide-content.with-gallery {
-    flex-direction: column;
-}
-
-.image-gallery {
+    overflow: hidden;
     display: flex;
-    flex: 1 1 0;
-    min-height: 0;
-    flex-wrap: wrap;
-    gap: 1vh;
-    justify-content: center;
+    flex-direction: column;
     align-items: center;
-    width: 100%;
-    margin-top: 0.5vh;
-}
-
-.gallery-image {
-    flex: 1 1 40%;
-    min-width: 0;
-    min-height: 0;
-    max-width: 48%;
-    max-height: 42vh;
-    object-fit: contain;
-    border-radius: 12px;
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    background: rgba(0, 0, 0, 0.1);
+    justify-content: center;
+    text-align: center;
+    gap: 0.6vh;
 }
 
 .carousel-slide blockquote {
-    font-size: clamp(1rem, 2.5vmin, 1.8rem);
-    font-weight: normal;
-    font-style: normal;
+    font-family: var(--font-body);
+    font-weight: 500;
+    /* Fallback; JS sets an exact px size to fit the box */
+    font-size: clamp(1.4rem, 2.4vw, 2.6rem);
+    line-height: 1.34;
     color: var(--text-dark);
-    line-height: 1.4;
-    margin-bottom: 0.4rem;
     text-align: center;
+    max-width: 26em;
+}
+
+.carousel-slide blockquote b,
+.carousel-slide blockquote strong {
+    color: var(--red-deep);
 }
 
 .carousel-slide blockquote ul,
@@ -396,66 +403,190 @@ section h2::after {
 }
 
 .carousel-slide cite {
+    font-family: var(--font-display);
     font-weight: 700;
     color: var(--primary-red);
     font-style: normal;
     text-transform: uppercase;
-    letter-spacing: 0.15em;
-    font-size: clamp(0.8rem, 1.2vw, 1.1rem);
+    letter-spacing: 0.16em;
+    font-size: clamp(0.72rem, 1.05vw, 1.05rem);
+    display: block;
 }
 
+.carousel-slide cite::before {
+    content: '';
+    display: block;
+    width: 34px;
+    height: 2px;
+    background: var(--accent-gold);
+    margin: 0 auto 0.6em;
+}
+
+/* ---- Shared media frame (single image) ---- */
+.slide-media {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border-radius: 14px;
+    overflow: hidden;
+}
+
+.slide-img {
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    border-radius: 0;
+}
+
+/* ---------- 1 · TEXT ONLY ---------- */
+.carousel-slide-content.layout-text {
+    padding: 1vh 4vw;
+}
+
+.layout-text blockquote {
+    font-size: clamp(1.8rem, 3vw, 3.4rem);
+}
+
+/* Newspaper columns: applied by JS to long text instead of shrinking the font.
+   Keeps the type large and readable by using the slide's full width. */
+.slide-text.is-columns {
+    justify-content: center;
+}
+
+.slide-text.is-columns blockquote {
+    flex: 0 1 auto;
+    min-height: 0;
+    width: 100%;
+    max-width: none;
+    text-align: left;
+    line-height: 1.45;
+    column-gap: 2.6em;
+    /* balance: even columns, like a newspaper (no over-stuffed first column) */
+    column-fill: balance;
+    column-rule: 1px solid var(--hairline);
+    /* whole words only — no mid-word hyphenation */
+    hyphens: manual;
+    overflow-wrap: normal;
+    word-break: normal;
+    text-wrap: pretty;
+}
+
+.slide-text.is-columns blockquote li,
+.slide-text.is-columns blockquote ul,
+.slide-text.is-columns blockquote ol {
+    break-inside: avoid;
+}
+
+.slide-text.is-columns blockquote ul,
+.slide-text.is-columns blockquote ol {
+    display: block;
+}
+
+/* ---------- 2 · TEXT + SINGLE IMAGE (side-by-side, both visible) ---------- */
+.carousel-slide-content.layout-split {
+    flex-direction: row;
+    align-items: stretch;
+    gap: 1.8vw;
+    padding: 0.4vh 0;
+}
+
+.layout-split .slide-media {
+    flex: 1 1 60%;
+}
+
+.layout-split .slide-text {
+    flex: 1 1 40%;
+    padding: 0 0.5vw;
+}
+
+.layout-split blockquote {
+    font-size: clamp(1.2rem, 1.9vw, 2.3rem);
+}
+
+/* ---------- 3 · TEXT + GALLERY (text on top, grid fills rest) ---------- */
+.carousel-slide-content.layout-gallery {
+    flex-direction: column;
+    gap: 1vh;
+    padding: 0.4vh 0;
+}
+
+.layout-gallery .slide-text {
+    flex: 0 0 auto;
+    max-height: 32%;
+}
+
+.layout-gallery blockquote {
+    font-size: clamp(1rem, 1.6vw, 1.9rem);
+}
+
+.slide-grid {
+    flex: 1 1 0;
+    min-height: 0;
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(220px, 45%), 1fr));
+    grid-auto-rows: 1fr;
+    gap: 1vh 1vw;
+}
+
+.grid-img {
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    object-fit: contain;
+    border-radius: 12px;
+    background: transparent;
+}
+
+/* ---------- 4 · IMAGE ONLY (single framed image fills the slide) ---------- */
+.carousel-slide-content.layout-image {
+    padding: 0;
+}
+
+.layout-image .slide-media {
+    flex: 1 1 0;
+    width: 100%;
+}
+
+/* image-only gallery uses the grid full-bleed */
+.layout-image.layout-gallery .slide-grid {
+    flex: 1 1 0;
+}
+
+/* ---- Indicators ---- */
 .carousel-indicators {
     position: absolute;
-    bottom: 15px;
-    /* Moved up a bit */
+    bottom: 10px;
     left: 50%;
     transform: translateX(-50%);
     display: flex;
-    gap: 12px;
+    gap: 10px;
+    z-index: 6;
 }
 
 .indicator {
-    width: 12px;
-    height: 12px;
+    width: 9px;
+    height: 9px;
     background: var(--primary-red);
-    opacity: 0.2;
+    opacity: 0.22;
     border-radius: 50%;
     cursor: pointer;
     transition: 0.3s;
 }
 
-/* This targets the specific slide content when it's a message-image type */
-[data-slide-type="message-image"] .carousel-slide-content {
-    flex-direction: row;
-    /* Force side-by-side */
-    align-items: center;
-    justify-content: space-around;
-    gap: 16px;
-    padding: 0 8px;
+.indicator.active {
+    opacity: 1;
+    background: var(--accent-gold);
+    transform: scale(1.15);
 }
 
-/* Make sure the text and image share the space equally */
-[data-slide-type="message-image"] .carousel-text-content {
-    flex: 1 1 0;
-    min-width: 0;
-    max-width: 50%;
-    height: 100%;
-    overflow-y: auto;
-}
-
-[data-slide-type="message-image"] .carousel-big-image {
-    flex: 1 1 0;
-    min-width: 0;
-    min-height: 0;
-    max-width: 50%;
-    max-height: none;
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-    border-radius: 12px;
-}
-
-/* Keep the "Recruits" and "Traffic" slides as columns */
+/* Recruits & traffic keep a column flow inside the bounded box */
 [data-slide-type="recruits"] .carousel-slide-content,
 [data-slide-type="traffic"] .carousel-slide-content {
     flex-direction: column;
@@ -910,16 +1041,18 @@ section h2::after {
 
 /* Flash News - Full Width Marquee */
 .flash-news-container {
-    background: linear-gradient(90deg, #d32f2f, var(--primary-red), #d32f2f);
-    color: white;
+    background: linear-gradient(90deg, var(--red-deep), var(--primary-red), var(--red-deep));
+    color: var(--text-light);
     padding: 0.8rem 0;
+    font-family: var(--font-display);
     font-weight: 600;
+    letter-spacing: 0.02em;
     font-size: clamp(1.2rem, 1.8vw, 1.6rem);
     width: 100%;
     overflow: hidden;
     white-space: nowrap;
     position: relative;
-    border-bottom: 2px solid var(--accent-gold);
+    border-bottom: 3px solid var(--accent-gold);
     z-index: 900;
 }
 
@@ -940,21 +1073,24 @@ section h2::after {
 
 /* Buttons */
 .edit-btn {
-    background: var(--accent-gold);
-    color: #4a3c00;
-    border: none;
-    padding: 0.8rem 1.8rem;
-    border-radius: 12px;
-    font-weight: 700;
+    background: transparent;
+    color: var(--text-light);
+    border: 1.5px solid rgba(250, 246, 238, 0.55);
+    padding: 0.55rem 1.4rem;
+    border-radius: 10px;
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
     cursor: pointer;
-    transition: 0.3s;
-    box-shadow: 0 6px 15px var(--accent-gold-glow);
-    font-size: clamp(0.8rem, 1vw, 1rem);
+    transition: 0.25s ease;
+    font-size: clamp(0.72rem, 0.9vw, 0.9rem);
 }
 
 .edit-btn:hover {
-    background: #ffdf00;
-    transform: scale(1.05);
+    background: var(--accent-gold);
+    border-color: var(--accent-gold);
+    color: var(--red-deep);
 }
 
 /* Existing items action buttons */
@@ -1212,12 +1348,14 @@ section h2::after {
 
 /* Footer - Full Width */
 footer {
-    padding: 0.4vh 4vw;
-    background: #080808;
-    color: #666;
+    padding: 0.6vh 4vw;
+    background: var(--ink);
+    color: rgba(250, 246, 238, 0.45);
     text-align: center;
-    border-top: 1px solid #1a1a1a;
-    font-size: 0.75rem;
+    border-top: 2px solid var(--accent-gold);
+    font-family: var(--font-display);
+    letter-spacing: 0.04em;
+    font-size: 0.72rem;
 }
 
 /* Animations */
@@ -1630,9 +1768,6 @@ main>section {
         height: auto;
     }
 
-    .carousel-slide-content.only-image .carousel-big-image {
-        max-height: 40vh;
-    }
 }
 
 /* Sidebar Alerts Layout */

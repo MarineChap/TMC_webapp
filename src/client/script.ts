@@ -495,46 +495,130 @@ async function fetchWeatherAlerts() {
     }
 }
 
+const IMAGE_EXT = /\.(png|jpe?g|gif|webp|avif|svg|bmp)(\?.*)?$/i;
+
 function renderStandardSlide(msg: CarouselItem): string {
-    const images = msg.images || (msg.image ? [msg.image] : []);
+    // Keep only real images so non-image attachments (e.g. PDFs) never render as broken tiles.
+    const images = (msg.images || (msg.image ? [msg.image] : [])).filter(src => IMAGE_EXT.test(src));
     const hasMultipleImages = images.length > 1;
     const hasAnyImage = images.length > 0;
     const textContent = (msg.text || msg.description || '').trim();
 
-    let imagesHtml = '';
-    if (hasMultipleImages) {
-        imagesHtml = `
-            <div class="image-gallery">
-                ${images.map(img => `<img src="${img}" class="gallery-image" alt="Gallery Image">`).join('')}
-            </div>
-        `;
-    } else if (hasAnyImage) {
-        imagesHtml = `<img src="${images[0]}" class="carousel-big-image" alt="Message Image" style="width: 100%; object-fit: contain;">`;
-    }
+    const citeHtml = (msg.displayAuthor !== false && (msg.author || msg.title))
+        ? `<cite><strong>${msg.author || msg.title}</strong></cite>`
+        : '';
+    const textBlock = `
+        <div class="slide-text">
+            <blockquote>${textContent}</blockquote>
+            ${citeHtml}
+        </div>`;
+    // Balanced grid: 2 imgs → 1 row, 3-4 → 2 cols, 5-9 → 3 cols, etc.
+    const cols = Math.max(1, Math.ceil(Math.sqrt(images.length)));
+    const gridHtml = `<div class="slide-grid" style="grid-template-columns: repeat(${cols}, 1fr)">${images.map(img => `<img src="${img}" class="grid-img" alt="">`).join('')}</div>`;
+    const mediaHtml = `<figure class="slide-media"><img src="${images[0]}" class="slide-img" alt=""></figure>`;
 
+    // Each branch produces a bounded, fully-visible layout (see styles.css).
+    if (textContent && hasMultipleImages) {
+        // text + gallery
+        return `<div class="carousel-slide-content layout-gallery">${textBlock}${gridHtml}</div>`;
+    }
+    if (textContent && hasAnyImage) {
+        // text + single image, side-by-side
+        return `<div class="carousel-slide-content layout-split">${mediaHtml}${textBlock}</div>`;
+    }
     if (textContent) {
-        return `
-            <div class="carousel-slide-content ${hasMultipleImages ? 'with-gallery' : ''}">
-                <div class="carousel-text-content">
-                    <blockquote style="font-size: clamp(1.2rem, 2.3vw, 2.5rem);">${textContent}</blockquote>
-                    ${msg.displayAuthor !== false ? (msg.author || msg.title ? `<cite><strong>${msg.author || msg.title}</strong></cite>` : '') : ''}
-                </div>
-                ${imagesHtml}
-            </div>
-        `;
-    } else if (hasAnyImage) {
-        return `
-            <div class="carousel-slide-content only-image ${hasMultipleImages ? 'with-gallery' : ''}">
-                ${imagesHtml}
-            </div>
-        `;
-    } else {
-        return `
-            <div class="carousel-slide-content only-text" style="justify-content: center;">
-                <blockquote style="font-size: clamp(1.8rem, 3vw, 3.5rem);">${textContent}</blockquote>
-                ${msg.displayAuthor !== false ? (msg.author || msg.title ? `<cite><strong>${msg.author || msg.title}</strong></cite>` : '') : ''}
-            </div>
-        `;
+        // text only
+        return `<div class="carousel-slide-content layout-text">${textBlock}</div>`;
+    }
+    if (hasMultipleImages) {
+        // gallery, no text
+        return `<div class="carousel-slide-content layout-image layout-gallery">${gridHtml}</div>`;
+    }
+    if (hasAnyImage) {
+        // single image, no text
+        return `<div class="carousel-slide-content layout-image">${mediaHtml}</div>`;
+    }
+    return `<div class="carousel-slide-content layout-text"><div class="slide-text"><blockquote></blockquote></div></div>`;
+}
+
+/**
+ * Shrink each .slide-text block's font until it fits its bounded box, so long
+ * messages stay fully visible on any screen and never scroll or clip. Short
+ * messages keep their large CSS size. Re-derives the CSS max each call so text
+ * can also grow back when more room is available.
+ */
+function fitSlideText(slide: Element): void {
+    const minPx = 12;
+
+    const shrink = (test: () => boolean, apply: (px: number) => void, maxPx: number) => {
+        let lo = minPx, hi = maxPx, best = minPx;
+        for (let i = 0; i < 14; i++) {
+            const mid = (lo + hi) / 2;
+            apply(mid);
+            if (test()) { best = mid; lo = mid; } else { hi = mid; }
+        }
+        apply(best);
+    };
+
+    const regions = slide.querySelectorAll<HTMLElement>('.slide-text');
+    regions.forEach(region => {
+        const bq = region.querySelector<HTMLElement>('blockquote');
+        if (!bq) return;
+
+        // Reset to the CSS-defined state to use as the upper bound.
+        region.classList.remove('is-columns');
+        bq.style.fontSize = '';
+        bq.style.columnCount = '';
+        const maxPx = parseFloat(getComputedStyle(bq).fontSize) || 32;
+
+        const fitsSingle = () =>
+            region.scrollHeight <= region.clientHeight + 1 &&
+            bq.scrollWidth <= region.clientWidth + 1;
+
+        // 1) Already fits at full size in one column → keep it (centered, large).
+        if (fitsSingle()) return;
+
+        // 2) Text-only slides: spread long text into 2-3 newspaper columns at full
+        //    size before resorting to any font shrink.
+        if (region.closest('.layout-text')) {
+            const gap = 40;
+            const target = 360; // desired px per readable column
+            const cols = Math.max(1, Math.min(3, Math.floor((region.clientWidth + gap) / (target + gap))));
+            if (cols >= 2) {
+                region.classList.add('is-columns');
+                bq.style.columnCount = String(cols);
+                // Balanced columns overflow vertically, so measure the region height.
+                const fitsCols = () => region.scrollHeight <= region.clientHeight + 1;
+                bq.style.fontSize = maxPx + 'px';
+                if (fitsCols()) return;                 // fits big across columns
+                shrink(fitsCols, px => { bq.style.fontSize = px + 'px'; }, maxPx);
+                return;
+            }
+        }
+
+        // 3) Fallback (split/gallery text, or narrow screens): shrink one column.
+        shrink(fitsSingle, px => { bq.style.fontSize = px + 'px'; }, maxPx);
+    });
+}
+
+/** Fit the currently-active slide of the main carousel (after layout settles). */
+function fitActiveMainSlide(): void {
+    const active = document.querySelector('#main-carousel .carousel-slide.active');
+    if (active) requestAnimationFrame(() => fitSlideText(active));
+}
+
+let fitListenersBound = false;
+function bindFitListeners(): void {
+    if (fitListenersBound) return;
+    fitListenersBound = true;
+    let t: number | undefined;
+    window.addEventListener('resize', () => {
+        if (t) clearTimeout(t);
+        t = window.setTimeout(fitActiveMainSlide, 150);
+    });
+    // Re-fit once web fonts have loaded (metrics change on swap).
+    if ((document as any).fonts?.ready) {
+        (document as any).fonts.ready.then(fitActiveMainSlide);
     }
 }
 
@@ -625,6 +709,8 @@ function initCarousel(carouselId: string) {
     const container = document.getElementById(carouselId);
     if (!container) return;
 
+    bindFitListeners();
+
     const slides = container.querySelectorAll('.carousel-slide');
     if (slides.length === 0) return;
 
@@ -700,6 +786,10 @@ function initCarousel(carouselId: string) {
                 leftColumn.classList.remove('map-active');
             }
         }
+
+        // Auto-fit text of the newly active slide once layout settles.
+        const activeSlide = slides[index];
+        if (activeSlide) requestAnimationFrame(() => fitSlideText(activeSlide));
     }
 
     const BASE_DURATION = 5000;
