@@ -313,5 +313,38 @@
     "category": "chiefMessages",
     "username": "marine",
     "text": "Pensez à votre visite médicale !"
+  },
+  {
+    "timestamp": "2026-06-16T07:56:17.888Z",
+    "action": "login",
+    "username": "admin"
+  },
+  {
+    "timestamp": "2026-06-16T07:56:17.982Z",
+    "action": "item_added",
+    "category": "flashNews",
+    "username": "admin"
+  },
+  {
+    "timestamp": "2026-06-16T07:59:45.085Z",
+    "action": "login",
+    "username": "admin"
+  },
+  {
+    "timestamp": "2026-06-16T08:00:34.996Z",
+    "action": "login",
+    "username": "admin"
+  },
+  {
+    "timestamp": "2026-06-16T08:01:39.829Z",
+    "action": "item_updated",
+    "category": "chiefMessages",
+    "username": "admin",
+    "name": "Réunion général le 22 mai !!!!"
+  },
+  {
+    "timestamp": "2026-06-16T08:19:09.816Z",
+    "action": "item_added",
+    "category": "flashNews"
   }
 ]

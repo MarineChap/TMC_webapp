@@ -44,7 +44,7 @@ interface DbData {
 
 document.addEventListener('DOMContentLoaded', () => {
     loadData();
-    initSupabaseAuth();
+    initAuth();
     initEditModal();
     startAutoReload();
     displayServerIP();
@@ -556,15 +556,18 @@ function renderStandardSlide(msg: CarouselItem): string {
  */
 function fitSlideText(slide: Element): void {
     const minPx = 12;
+    const MAX_PX = 60; // texte jamais plus gros que ça, même s'il reste de la place
 
-    const shrink = (test: () => boolean, apply: (px: number) => void, maxPx: number) => {
-        let lo = minPx, hi = maxPx, best = minPx;
-        for (let i = 0; i < 14; i++) {
+    // Largest font in [minPx, hi] for which `test()` holds. Leaves that size applied.
+    const search = (test: () => boolean, apply: (px: number) => void, hi: number) => {
+        let lo = minPx, best = minPx;
+        for (let i = 0; i < 16; i++) {
             const mid = (lo + hi) / 2;
             apply(mid);
             if (test()) { best = mid; lo = mid; } else { hi = mid; }
         }
         apply(best);
+        return best;
     };
 
     const regions = slide.querySelectorAll<HTMLElement>('.slide-text');
@@ -572,39 +575,60 @@ function fitSlideText(slide: Element): void {
         const bq = region.querySelector<HTMLElement>('blockquote');
         if (!bq) return;
 
-        // Reset to the CSS-defined state to use as the upper bound.
+        // Reset any previous fitting.
         region.classList.remove('is-columns');
         bq.style.fontSize = '';
         bq.style.columnCount = '';
-        const maxPx = parseFloat(getComputedStyle(bq).fontSize) || 32;
 
-        const fitsSingle = () =>
-            region.scrollHeight <= region.clientHeight + 1 &&
-            bq.scrollWidth <= region.clientWidth + 1;
+        const setPx = (px: number) => { bq.style.fontSize = px + 'px'; };
 
-        // 1) Already fits at full size in one column → keep it (centered, large).
-        if (fitsSingle()) return;
+        // --- Text-only slides: GROW the font to fill the bounded box ---
+        // The text box (.slide-text) auto-sizes to its content, so we must
+        // measure against the real bounded parent (.carousel-slide-content)
+        // to know how much room there is. Short messages then grow large and
+        // centered; only genuinely long text falls back to newspaper columns.
+        const box = region.closest<HTMLElement>('.carousel-slide-content');
+        if (region.closest('.layout-text') && box) {
+            // Slide not laid out yet (hidden): keep the CSS size, refit later.
+            if (box.clientHeight < 4 || region.clientWidth < 4) return;
 
-        // 2) Text-only slides: spread long text into 2-3 newspaper columns at full
-        //    size before resorting to any font shrink.
-        if (region.closest('.layout-text')) {
-            const gap = 40;
-            const target = 360; // desired px per readable column
-            const cols = Math.max(1, Math.min(3, Math.floor((region.clientWidth + gap) / (target + gap))));
+            const cs = getComputedStyle(box);
+            const availH = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+            const availW = region.clientWidth;
+
+            const fitsSingle = () =>
+                region.scrollHeight <= availH + 1 && region.scrollWidth <= availW + 1;
+
+            // Grow up to MAX_PX; geometry (width wrapping / box height) caps the rest.
+            const hardMax = MAX_PX;
+            const best = search(fitsSingle, setPx, hardMax);
+
+            // A comfortable single-column size → keep it (covers all short text).
+            const COMFORT = 22;
+            if (best >= COMFORT) return;
+
+            // Single column would force a tiny font → spread long text into
+            // 2-3 newspaper columns instead, then grow within them.
+            const gap = 40, target = 360;
+            const cols = Math.max(1, Math.min(3, Math.floor((availW + gap) / (target + gap))));
             if (cols >= 2) {
                 region.classList.add('is-columns');
                 bq.style.columnCount = String(cols);
-                // Balanced columns overflow vertically, so measure the region height.
-                const fitsCols = () => region.scrollHeight <= region.clientHeight + 1;
-                bq.style.fontSize = maxPx + 'px';
-                if (fitsCols()) return;                 // fits big across columns
-                shrink(fitsCols, px => { bq.style.fontSize = px + 'px'; }, maxPx);
-                return;
+                search(() => region.scrollHeight <= availH + 1, setPx, hardMax);
             }
+            return;
         }
 
-        // 3) Fallback (split/gallery text, or narrow screens): shrink one column.
-        shrink(fitsSingle, px => { bq.style.fontSize = px + 'px'; }, maxPx);
+        // --- Other layouts (split/gallery): GROW to fill the allocated text box ---
+        // Here .slide-text is bounded by its flex slot (full height for split,
+        // capped at 32% for gallery), so the region's own overflow is a reliable
+        // bound: grow the font until the content would overflow that slot. This
+        // lets short captions use the available room instead of staying small.
+        if (box.clientHeight < 4 || region.clientHeight < 4 || region.clientWidth < 4) return;
+        const fitsBox = () =>
+            region.scrollHeight <= region.clientHeight + 1 &&
+            region.scrollWidth <= region.clientWidth + 1;
+        search(fitsBox, setPx, MAX_PX);
     });
 }
 
@@ -927,11 +951,7 @@ function initEditModal() {
 
     // Open Edit Modal directly (auth is handled by button visibility/state)
     editBtn.addEventListener('click', () => {
-        if (isUserValidated) {
-            modal.style.display = 'block';
-        } else {
-            alert('Votre compte est en attente de validation.');
-        }
+        modal.style.display = 'block';
     });
 
     const modalTitle = modal.querySelector('h2');
@@ -1063,13 +1083,6 @@ function initEditModal() {
             formData['startTime'] = `${year}-${month}-${day}T${hours}:${minutes}`;
         }
 
-        // Auto-signature
-        if (currentUser && currentUser.username) {
-            if (category === 'chiefMessages' || category === 'amicalistMessages' || category === 'sdmisNews') {
-                formData['author'] = currentUser.username;
-            }
-        }
-
         // In edit mode: use kept images (thumbnails not removed by user)
         if (currentEditItem && uploadedPaths.length === 0) {
             for (const [fieldName, paths] of Object.entries(keptImages)) {
@@ -1125,15 +1138,17 @@ function renderFormFields(category: string, container: HTMLElement) {
         case 'chiefMessages':
             fields = [
                 { name: 'text', label: 'Message', type: 'textarea' },
+                { name: 'author', label: 'Signature / Auteur (optionnel)', type: 'text' },
                 { name: 'images', label: 'Images (Optionnel)', type: 'file', multiple: true },
-                { name: 'displayAuthor', label: 'Afficher l\'auteur', type: 'checkbox', value: true }
+                { name: 'displayAuthor', label: 'Afficher l\'auteur', type: 'checkbox', value: false }
             ];
             break;
         case 'amicalistMessages':
             fields = [
                 { name: 'text', label: 'Message', type: 'textarea' },
+                { name: 'author', label: 'Signature / Auteur (optionnel)', type: 'text' },
                 { name: 'images', label: 'Images (Optionnel)', type: 'file', multiple: true },
-                { name: 'displayAuthor', label: 'Afficher l\'auteur', type: 'checkbox', value: true }
+                { name: 'displayAuthor', label: 'Afficher l\'auteur', type: 'checkbox', value: false }
             ];
             break;
         case 'recruits':
@@ -1160,8 +1175,9 @@ function renderFormFields(category: string, container: HTMLElement) {
         case 'sdmisNews':
             fields = [
                 { name: 'text', label: 'Description', type: 'textarea' },
+                { name: 'author', label: 'Signature / Auteur (optionnel)', type: 'text' },
                 { name: 'images', label: 'Images (Optionnel)', type: 'file', multiple: true },
-                { name: 'displayAuthor', label: 'Afficher l\'auteur', type: 'checkbox', value: true }
+                { name: 'displayAuthor', label: 'Afficher l\'auteur', type: 'checkbox', value: false }
             ];
             break;
     }
@@ -1467,9 +1483,9 @@ function getWeatherDesc(code: number): string {
     return 'Inconnu';
 }
 
-/* --- Supabase Auth Logic --- */
+/* --- Auth (mot de passe unique) --- */
 
-async function initSupabaseAuth() {
+async function initAuth() {
     const token = localStorage.getItem('access_token');
     if (token) {
         try {
@@ -1477,8 +1493,7 @@ async function initSupabaseAuth() {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             if (response.ok) {
-                const data = await response.json();
-                handleSession(data.user);
+                setLoggedIn();
             } else {
                 localStorage.removeItem('access_token');
                 updateAuthUI();
@@ -1494,42 +1509,29 @@ async function initSupabaseAuth() {
     setupLogsModal();
 }
 
-function handleSession(user: any) {
-    currentUser = user;
-    isUserValidated = user.is_validated;
+function setLoggedIn() {
+    currentUser = { username: 'admin' };
+    isUserValidated = true;
     updateAuthUI();
 }
 
 function updateAuthUI() {
     const loginBtn = document.getElementById('login-btn');
-    const signupBtn = document.getElementById('signup-btn');
     const logoutBtn = document.getElementById('logout-btn');
     const editBtn = document.getElementById('edit-btn') as HTMLButtonElement;
     const logsBtn = document.getElementById('logs-btn');
 
     if (currentUser) {
         if (loginBtn) loginBtn.style.display = 'none';
-        if (signupBtn) signupBtn.style.display = 'none';
         if (logoutBtn) logoutBtn.style.display = 'block';
-
-        if (isUserValidated) {
-            if (editBtn) {
-                editBtn.style.display = 'block';
-                editBtn.disabled = false;
-                editBtn.title = '';
-            }
-            if (logsBtn) logsBtn.style.display = 'block';
-        } else {
-            if (editBtn) {
-                editBtn.style.display = 'block';
-                editBtn.disabled = true;
-                editBtn.title = 'Votre compte est en attente de validation par un administrateur.';
-            }
-            if (logsBtn) logsBtn.style.display = 'none';
+        if (editBtn) {
+            editBtn.style.display = 'block';
+            editBtn.disabled = false;
+            editBtn.title = '';
         }
+        if (logsBtn) logsBtn.style.display = 'block';
     } else {
         if (loginBtn) loginBtn.style.display = 'block';
-        if (signupBtn) signupBtn.style.display = 'block';
         if (logoutBtn) logoutBtn.style.display = 'none';
         if (editBtn) editBtn.style.display = 'none';
         if (logsBtn) logsBtn.style.display = 'none';
@@ -1538,17 +1540,12 @@ function updateAuthUI() {
 
 function setupAuthModals() {
     const loginModal = document.getElementById('login-modal');
-    const signupModal = document.getElementById('signup-modal');
     const loginBtn = document.getElementById('login-btn');
-    const signupBtn = document.getElementById('signup-btn');
     const logoutBtn = document.getElementById('logout-btn');
     const closeBtns = document.querySelectorAll('.close-btn');
 
     if (loginBtn && loginModal) {
         loginBtn.addEventListener('click', () => loginModal.style.display = 'block');
-    }
-    if (signupBtn && signupModal) {
-        signupBtn.addEventListener('click', () => signupModal.style.display = 'block');
     }
     if (logoutBtn) {
         logoutBtn.addEventListener('click', () => {
@@ -1559,69 +1556,40 @@ function setupAuthModals() {
         });
     }
 
-    closeBtns.forEach(btn => {
-        btn.addEventListener('click', () => {
-            if (loginModal) loginModal.style.display = 'none';
-            if (signupModal) signupModal.style.display = 'none';
-        });
-    });
+    const closeLogin = () => { if (loginModal) loginModal.style.display = 'none'; };
+    closeBtns.forEach(btn => btn.addEventListener('click', closeLogin));
+    document.querySelector('.close-login-btn')?.addEventListener('click', closeLogin);
+    document.getElementById('login-cancel-btn')?.addEventListener('click', closeLogin);
 
     window.addEventListener('click', (event) => {
-        if (event.target === loginModal) if (loginModal) loginModal.style.display = 'none';
-        if (event.target === signupModal) if (signupModal) signupModal.style.display = 'none';
+        if (event.target === loginModal) closeLogin();
     });
 
-    // Handle Forms
+    // Handle Form
     const loginForm = document.getElementById('login-form') as HTMLFormElement;
-    const signupForm = document.getElementById('signup-form') as HTMLFormElement;
 
     if (loginForm) {
         loginForm.addEventListener('submit', async (e) => {
             e.preventDefault();
-            const username = (document.getElementById('login-username') as HTMLInputElement).value;
             const password = (document.getElementById('login-password') as HTMLInputElement).value;
 
             try {
                 const response = await fetch('/api/auth/login', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ username, password })
+                    body: JSON.stringify({ password })
                 });
                 const data = await response.json();
                 if (response.ok) {
                     localStorage.setItem('access_token', data.access_token);
-                    handleSession(data.user);
+                    setLoggedIn();
+                    loginForm.reset();
                     if (loginModal) loginModal.style.display = 'none';
                 } else {
                     alert(data.detail);
                 }
             } catch (error) {
                 console.error('Login failed', error);
-            }
-        });
-    }
-
-    if (signupForm) {
-        signupForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const username = (document.getElementById('signup-username') as HTMLInputElement).value;
-            const password = (document.getElementById('signup-password') as HTMLInputElement).value;
-
-            try {
-                const response = await fetch('/api/auth/signup', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ username, password })
-                });
-                const data = await response.json();
-                if (response.ok) {
-                    alert('Compte créé ! Un administrateur doit valider votre compte.');
-                    if (signupModal) signupModal.style.display = 'none';
-                } else {
-                    alert(data.detail);
-                }
-            } catch (error) {
-                console.error('Signup failed', error);
             }
         });
     }
@@ -1632,6 +1600,7 @@ function setupLogsModal() {
     const logsBtn = document.getElementById('logs-btn');
     const logsContent = document.getElementById('logs-list');
     const closeBtn = logsModal?.querySelector('.close-logs-btn');
+    const closeFooterBtn = document.getElementById('close-logs-footer-btn');
 
     if (logsBtn && logsModal) {
         logsBtn.addEventListener('click', async () => {
@@ -1648,8 +1617,7 @@ function setupLogsModal() {
                         logsContent.innerHTML = logs.map((log: any) => `
                         <div class="log-entry" style="border-bottom: 1px solid #444; padding: 10px 0;">
                             <span style="color: #666; font-size: 0.8em;">${new Date(log.timestamp).toLocaleString()}</span>
-                            <span style="color: var(--primary-red); font-weight: bold; margin: 0 10px;">${log.username}</span>
-                            <span>${log.action}</span>
+                            <span style="margin: 0 10px;">${log.action}</span>
                             <div style="font-size: 0.9em; color: #aaa; margin-top: 5px;">${JSON.stringify(log.details)}</div>
                         </div>
                     `).join('');
@@ -1662,9 +1630,12 @@ function setupLogsModal() {
         });
     }
 
-    if (closeBtn && logsModal) {
-        closeBtn.addEventListener('click', () => {
-            logsModal.style.display = 'none';
+    if (logsModal) {
+        const closeLogs = () => { logsModal.style.display = 'none'; };
+        closeBtn?.addEventListener('click', closeLogs);
+        closeFooterBtn?.addEventListener('click', closeLogs);
+        window.addEventListener('click', (event) => {
+            if (event.target === logsModal) closeLogs();
         });
     }
 }

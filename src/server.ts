@@ -1,7 +1,7 @@
 import express, { Request, Response } from 'express';
 import cors from 'cors';
 import multer from 'multer';
-import { createClient } from '@supabase/supabase-js';
+import crypto from 'crypto';
 import dotenv from 'dotenv';
 import path from 'path';
 import fs from 'fs/promises';
@@ -22,11 +22,18 @@ const DB_FILE = path.join(PROJECT_ROOT, 'data/db.json');
 const LOG_FILE = path.join(PROJECT_ROOT, 'data/logs.json');
 const UPLOAD_DIR = path.join(PROJECT_ROOT, 'assets/images');
 
-// Supabase config
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_KEY = process.env.SUPABASE_KEY;
 const TOMTOM_API_KEY = process.env.TOMTOM_API_KEY;
-const supabase = SUPABASE_URL && SUPABASE_KEY ? createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+
+// Authentification par mot de passe unique (pas de comptes individuels).
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+if (!ADMIN_PASSWORD) {
+    console.warn("ADMIN_PASSWORD non défini : l'édition sera impossible. Ajoutez-le dans le fichier .env");
+}
+// Jeton de session déterministe dérivé du mot de passe : il survit aux redémarrages
+// et n'expose pas le mot de passe en clair côté client (localStorage).
+const SESSION_TOKEN = ADMIN_PASSWORD
+    ? crypto.createHash('sha256').update(`tmc:${ADMIN_PASSWORD}`).digest('hex')
+    : '';
 
 // Middleware
 app.use(cors());
@@ -150,130 +157,47 @@ setInterval(async () => {
     }
 }, 3000000);
 
-// --- Middleware: Auth ---
-async function authenticate(req: Request, res: Response, next: Function) {
-    if (!supabase) return res.status(500).json({ detail: "Supabase not configured" });
-
+// --- Helper: validation du jeton de session ---
+function isValidToken(req: Request): boolean {
+    if (!SESSION_TOKEN) return false;
     const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith("Bearer ")) {
-        return res.status(401).json({ detail: "Missing or invalid token" });
-    }
-
+    if (!authHeader || !authHeader.startsWith("Bearer ")) return false;
     const token = authHeader.split(" ")[1];
-    try {
-        const { data, error } = await supabase.auth.getUser(token);
-        if (error || !data.user) throw new Error("Invalid token");
+    // Comparaison à temps constant pour éviter les attaques temporelles.
+    const a = Buffer.from(token);
+    const b = Buffer.from(SESSION_TOKEN);
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
 
-        const profileRes = await supabase.from('profiles').select('username, is_validated').eq('id', data.user.id).single();
-        const profileData = profileRes.data || { username: data.user.email?.split("@")[0], is_validated: false };
-
-        (req as any).user = {
-            id: data.user.id,
-            email: data.user.email,
-            username: profileData.username,
-            is_validated: profileData.is_validated
-        };
-
-        next();
-    } catch (e: any) {
-        res.status(401).json({ detail: e.message || String(e) });
+// --- Middleware: Auth ---
+function authenticate(req: Request, res: Response, next: Function) {
+    if (!isValidToken(req)) {
+        return res.status(401).json({ detail: "Mot de passe requis ou session expirée" });
     }
+    next();
 }
 
 // --- API Endpoints ---
 
-app.post('/api/auth/login', async (req: Request, res: Response) => {
-    if (!supabase) return res.status(500).json({ detail: "Supabase not configured" });
-
-    const { username, password } = req.body;
-    try {
-        const { data, error } = await supabase.auth.signInWithPassword({
-            email: `${username}@tmc.com`,
-            password
-        });
-
-        if (error) throw error;
-
-        // Get profile
-        const profileRes = await supabase.from('profiles').select('username, is_validated').eq('id', data.user.id).single();
-        const profileData = profileRes.data || { username, is_validated: false };
-
-        res.json({
-            access_token: data.session.access_token,
-            user: {
-                id: data.user.id,
-                email: data.user.email,
-                username: profileData.username,
-                is_validated: profileData.is_validated
-            }
-        });
-
-        addLog('login', { username: profileData.username || username });
-    } catch (e: any) {
-        res.status(401).json({ detail: e.message || String(e) });
+app.post('/api/auth/login', (req: Request, res: Response) => {
+    if (!SESSION_TOKEN) {
+        return res.status(500).json({ detail: "ADMIN_PASSWORD non configuré sur le serveur" });
     }
+
+    const { password } = req.body;
+    if (typeof password !== 'string' || password !== ADMIN_PASSWORD) {
+        return res.status(401).json({ detail: "Mot de passe incorrect" });
+    }
+
+    res.json({ access_token: SESSION_TOKEN });
+    addLog('login');
 });
 
-app.post('/api/auth/signup', async (req: Request, res: Response) => {
-    if (!supabase) return res.status(500).json({ detail: "Supabase not configured" });
-
-    const { username, password } = req.body;
-    try {
-        const { data, error } = await supabase.auth.signUp({
-            email: `${username}@tmc.com`,
-            password
-        });
-
-        if (error) throw error;
-
-        if (data.user) {
-            try {
-                await supabase.from('profiles').insert([
-                    { id: data.user.id, username, is_validated: false }
-                ]);
-            } catch (profileError) {
-                console.error("Profile creation error:", profileError);
-            }
-        }
-
-        res.json({ message: "Signup successful! Admin validation required." });
-        addLog('signup', { username });
-    } catch (e: any) {
-        const errorMsg = String(e.message || e).toLowerCase();
-        if (errorMsg.includes("rate limit") || errorMsg.includes("too many requests")) {
-            return res.status(429).json({ detail: "Trop de tentatives d'inscription. Veuillez réessayer plus tard." });
-        }
-        res.status(400).json({ detail: e.message || String(e) });
+app.get('/api/auth/session', (req: Request, res: Response) => {
+    if (!isValidToken(req)) {
+        return res.status(401).json({ detail: "Session invalide" });
     }
-});
-
-app.get('/api/auth/session', async (req: Request, res: Response) => {
-    if (!supabase) return res.status(500).json({ detail: "Supabase not configured" });
-
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith("Bearer ")) {
-        return res.status(401).json({ detail: "Missing or invalid token" });
-    }
-
-    const token = authHeader.split(" ")[1];
-    try {
-        const { data, error } = await supabase.auth.getUser(token);
-        if (error || !data.user) throw new Error("Invalid token");
-
-        const profileRes = await supabase.from('profiles').select('username, is_validated').eq('id', data.user.id).single();
-        const profileData = profileRes.data || { username: data.user.email?.split("@")[0], is_validated: false };
-
-        res.json({
-            user: {
-                id: data.user.id,
-                email: data.user.email,
-                username: profileData.username,
-                is_validated: profileData.is_validated
-            }
-        });
-    } catch (e: any) {
-        res.status(401).json({ detail: e.message || String(e) });
-    }
+    res.json({ ok: true });
 });
 
 app.get('/api/last-modified', async (req, res) => {
@@ -289,7 +213,6 @@ app.post('/api/save', authenticate, async (req, res) => {
     try {
         const { category, item } = req.body;
         const dbData = await loadDb();
-        const actingUser = (req as any).user.username;
 
         if (!dbData[category]) {
             return res.status(400).json({ detail: "Invalid category" });
@@ -308,9 +231,9 @@ app.post('/api/save', authenticate, async (req, res) => {
         await saveDb(dbData);
 
         if (['chiefMessages', 'amicalistMessages', 'sdmisNews'].includes(category)) {
-            addLog('message_created', { category, username: actingUser, text: item.text?.substring(0, 50) });
+            addLog('message_created', { category, text: item.text?.substring(0, 50) });
         } else {
-            addLog('item_added', { category, username: actingUser, name: item.name || item.title });
+            addLog('item_added', { category, name: item.name || item.title });
         }
 
         res.json({ status: "success" });
@@ -324,7 +247,6 @@ app.post('/api/update', authenticate, async (req, res) => {
         const { category, originalIndex, updatedItem } = req.body;
         console.log(`[update] category=${category} index=${originalIndex} updatedItem keys=${Object.keys(updatedItem || {}).join(',')}`);
         const dbData = await loadDb();
-        const actingUser = (req as any).user.username;
 
         if (!dbData[category]) {
             return res.status(400).json({ detail: "Invalid category" });
@@ -342,7 +264,7 @@ app.post('/api/update', authenticate, async (req, res) => {
         }
 
         await saveDb(dbData);
-        addLog('item_updated', { category, username: actingUser, name: updatedItem.name || updatedItem.title || updatedItem.text?.substring(0, 50) });
+        addLog('item_updated', { category, name: updatedItem.name || updatedItem.title || updatedItem.text?.substring(0, 50) });
 
         res.json({ status: "success" });
     } catch (e: any) {
@@ -354,7 +276,6 @@ app.post('/api/delete', authenticate, async (req, res) => {
     try {
         const { category, item } = req.body;
         const dbData = await loadDb();
-        const actingUser = (req as any).user.username;
 
         if (!dbData[category]) {
             return res.status(404).json({ detail: "Category not found" });
@@ -384,9 +305,9 @@ app.post('/api/delete', authenticate, async (req, res) => {
         await saveDb(dbData);
 
         if (['chiefMessages', 'amicalistMessages', 'sdmisNews'].includes(category)) {
-            addLog('message_deleted', { category, username: actingUser, text: item.text?.substring(0, 50) });
+            addLog('message_deleted', { category, text: item.text?.substring(0, 50) });
         } else {
-            addLog('item_deleted', { category, username: actingUser, name: item.name || item.title });
+            addLog('item_deleted', { category, name: item.name || item.title });
         }
 
         res.json({ status: "success" });
@@ -405,27 +326,14 @@ app.post('/api/upload', authenticate, upload.array('files', 10), (req, res) => {
 });
 
 app.get('/api/logs', async (req: Request, res: Response) => {
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith("Bearer ")) {
-        return res.status(401).json({ detail: "Missing or invalid token" });
+    if (!isValidToken(req)) {
+        return res.status(401).json({ detail: "Accès refusé" });
     }
-
-    const token = authHeader.split(" ")[1];
     try {
-        if (!supabase) throw new Error("Supabase not configured");
-        const { data, error } = await supabase.auth.getUser(token);
-        if (error || !data.user) throw new Error("Invalid token");
-
-        // Optional: restriction à l'admin ou user validé
-        const profileRes = await supabase.from('profiles').select('is_validated').eq('id', data.user.id).single();
-        if (!profileRes.data?.is_validated) {
-            return res.status(403).json({ detail: "Accès refusé" });
-        }
-
         const logsData = await fs.readFile(LOG_FILE, 'utf-8');
         res.json(JSON.parse(logsData));
     } catch (e: any) {
-        res.status(401).json({ detail: e.message || String(e) });
+        res.status(500).json({ detail: e.message || String(e) });
     }
 });
 

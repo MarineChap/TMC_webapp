@@ -1,8 +1,9 @@
 {
   "chiefMessages": [
     {
-      "text": "Réunion général le 22 mai ",
-      "author": "marine"
+      "text": "Réunion général le 22 mai !!!!",
+      "author": "marine",
+      "displayAuthor": false
     },
     {
       "text": "",
@@ -132,6 +133,12 @@
       "description": "Manœuvre conjointe avec les casernes voisines sur le secteur des coteaux."
     }
   ],
-  "flashNews": [],
+  "flashNews": [
+    {
+      "text": "dqsfghjkl",
+      "endTime": "2026-06-16T10:20",
+      "startTime": "2026-06-16T10:19"
+    }
+  ],
   "sdmisNews": []
 }

@@ -495,12 +495,25 @@ section h2::after {
     padding: 0.4vh 0;
 }
 
+/* The image frame shrinks to the image's real rendered width (its aspect ratio
+   at the row height) instead of a fixed 60%, so the transparent letterbox space
+   is removed and the text reclaims it. Capped so a very wide image still leaves
+   room for the text. */
 .layout-split .slide-media {
-    flex: 1 1 60%;
+    flex: 0 1 auto;
+    max-width: 62%;
+    min-width: 0;
+}
+
+.layout-split .slide-media .slide-img {
+    height: 100%;
+    width: auto;
+    max-width: 100%;
 }
 
 .layout-split .slide-text {
-    flex: 1 1 40%;
+    flex: 1 1 auto;
+    min-width: 0;
     padding: 0 0.5vw;
 }
 
