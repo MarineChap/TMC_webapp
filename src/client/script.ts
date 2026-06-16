@@ -1,4 +1,5 @@
 import { SdmisNewsCarousel } from './sdmisCarousel';
+import { initTvBoard } from './quiz/tvBoard';
 
 let currentUser: any = null;
 let isUserValidated = false;
@@ -52,6 +53,7 @@ document.addEventListener('DOMContentLoaded', () => {
     fetchWeatherAlerts();
     fetchTrafficIncidents();
     checkInitialLogsRoute();
+    initTvBoard();
 
     // Periodic Refresh for Weather and Traffic (every 5 minutes)
     setInterval(() => {
@@ -624,7 +626,7 @@ function fitSlideText(slide: Element): void {
         // capped at 32% for gallery), so the region's own overflow is a reliable
         // bound: grow the font until the content would overflow that slot. This
         // lets short captions use the available room instead of staying small.
-        if (box.clientHeight < 4 || region.clientHeight < 4 || region.clientWidth < 4) return;
+        if (!box || box.clientHeight < 4 || region.clientHeight < 4 || region.clientWidth < 4) return;
         const fitsBox = () =>
             region.scrollHeight <= region.clientHeight + 1 &&
             region.scrollWidth <= region.clientWidth + 1;

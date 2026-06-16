@@ -8,6 +8,7 @@ export default defineConfig({
         rollupOptions: {
             input: {
                 main: resolve(__dirname, 'index.html'),
+                jeu: resolve(__dirname, 'jeu.html'),
             }
         }
     },
@@ -18,6 +19,7 @@ export default defineConfig({
             '/api': 'http://localhost:8001', // Proxy API calls to Express backend
             '/assets': 'http://localhost:8001', // Proxy assets to backend if needed
             '/data': 'http://localhost:8001',   // Proxy db.json to backend
+            '/ws': { target: 'ws://localhost:8001', ws: true },
         }
     }
 });

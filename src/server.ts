@@ -7,6 +7,8 @@ import path from 'path';
 import fs from 'fs/promises';
 import { networkInterfaces } from 'os';
 import { fileURLToPath } from 'url';
+import { attachGameServer, setHostToken } from './server/gameServer.js';
+import { generateQuiz } from './server/quizMistral.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -37,6 +39,16 @@ if (!ADMIN_PASSWORD) {
 const SESSION_TOKEN = ADMIN_PASSWORD
     ? crypto.createHash('sha256').update(`tmc:${ADMIN_PASSWORD}`).digest('hex')
     : '';
+
+// Quiz Live — code hôte et jeton dérivé.
+const QUIZ_HOST_CODE = process.env.QUIZ_HOST_CODE || '';
+const QUIZ_HOST_TOKEN = QUIZ_HOST_CODE
+    ? crypto.createHash('sha256').update(`tmc-quiz:${QUIZ_HOST_CODE}`).digest('hex')
+    : '';
+if (!QUIZ_HOST_CODE) {
+    console.warn("QUIZ_HOST_CODE non défini : le mode Quiz Live sera désactivé. Ajoutez-le dans le fichier .env");
+}
+setHostToken(QUIZ_HOST_TOKEN);
 
 // Middleware
 app.use(cors());
@@ -175,6 +187,24 @@ setInterval(async () => {
         console.error("Cleanup error:", e);
     }
 }, 3000000);
+
+// --- Helper: validation du jeton hôte Quiz ---
+function requireHostToken(req: Request, res: Response, next: Function) {
+    if (!QUIZ_HOST_TOKEN) {
+        return res.status(500).json({ detail: 'QUIZ_HOST_CODE non configuré sur le serveur.' });
+    }
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+        return res.status(401).json({ detail: 'Jeton hôte requis.' });
+    }
+    const token = authHeader.split(' ')[1];
+    const a = Buffer.from(token);
+    const b = Buffer.from(QUIZ_HOST_TOKEN);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        return res.status(401).json({ detail: 'Jeton hôte invalide.' });
+    }
+    next();
+}
 
 // --- Helper: validation du jeton de session ---
 function isValidToken(req: Request): boolean {
@@ -469,11 +499,54 @@ app.use(express.static(path.join(PROJECT_ROOT, 'dist/client')));
 
 // 2. Les routes API (déjà présentes dans votre code)
 
+// --- Routes Quiz Live ---
+
+app.post('/api/quiz/host-auth', (req: Request, res: Response) => {
+    if (!QUIZ_HOST_TOKEN) {
+        return res.status(500).json({ detail: 'QUIZ_HOST_CODE non configuré sur le serveur.' });
+    }
+    const { code } = req.body;
+    if (typeof code !== 'string') {
+        return res.status(401).json({ detail: 'Code incorrect' });
+    }
+    // Comparaison à temps constant.
+    const a = Buffer.from(code);
+    const b = Buffer.from(QUIZ_HOST_CODE);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        return res.status(401).json({ detail: 'Code incorrect' });
+    }
+    res.json({ token: QUIZ_HOST_TOKEN });
+});
+
+app.post('/api/quiz/generate', requireHostToken as any, async (req: Request, res: Response) => {
+    const { theme, numQuestions, difficulty } = req.body;
+    if (typeof theme !== 'string' || theme.trim() === '') {
+        return res.status(400).json({ detail: 'Le thème est requis.' });
+    }
+    try {
+        const quiz = await generateQuiz({
+            theme: theme.trim(),
+            numQuestions: Number(numQuestions) || 5,
+            difficulty: typeof difficulty === 'string' ? difficulty : undefined,
+        });
+        res.json({ quiz });
+    } catch (err: any) {
+        res.status(500).json({ detail: err.message || String(err) });
+    }
+});
+
+// Route /jeu — page mobile Kahoot (hôte + joueurs).
+// Doit être AVANT le fallback SPA pour que /jeu?game=PIN ne renvoie pas index.html.
+app.get('/jeu', (req: Request, res: Response) => {
+    res.sendFile(path.join(PROJECT_ROOT, 'dist/client/jeu.html'));
+});
+
 // 3. Le fallback pour Single Page Application (React/Vue/etc.)
 app.use((req, res) => {
     // On cherche l'index.html à l'intérieur du dossier dist/client
     res.sendFile(path.join(PROJECT_ROOT, 'dist/client/index.html'));
 });
-app.listen(PORT, '0.0.0.0', () => {
+const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server listening on port ${PORT}`);
 });
+attachGameServer(server);
