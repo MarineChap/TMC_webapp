@@ -450,6 +450,67 @@ app.get('/api/traffic-incidents', async (req, res) => {
     }
 });
 
+app.get('/api/inventory-alerts', async (req, res) => {
+    try {
+        if (!process.env.INVENTAIRE_ALERTS_URL) {
+            return res.json([]);
+        }
+ 
+        // On bypass les erreurs SSL éventuelles si le certificat est autosigné (nas)
+        process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+ 
+        let cookieHeader = '';
+ 
+        // Si une URL d'authentification est fournie, on va d'abord chercher le cookie
+        if (process.env.INVENTAIRE_AUTH_URL) {
+            const authResponse = await fetch(process.env.INVENTAIRE_AUTH_URL, {
+                redirect: 'manual' // Ne pas suivre la redirection pour capturer le Set-Cookie
+            });
+            const setCookie = authResponse.headers.get('set-cookie');
+            if (setCookie) {
+                // Extraire la première partie du cookie (avant le premier point-virgule)
+                cookieHeader = setCookie.split(';')[0];
+            }
+        }
+ 
+        // Récupération des alertes avec le cookie si obtenu
+        //
+        // IMPORTANT : INVENTAIRE_ALERTS_URL doit pointer vers l'API PHP
+        // (ex: https://stock-tmc.duckdns.org/api/alerts.php?action=list)
+        // et NON vers data/alerts.json directement. Le .htaccess racine du NAS
+        // bloque tout accès direct au dossier data/ sans aucune exception
+        // possible (RewriteRule ^data/ - [F,L]) — ce dossier contient aussi
+        // users.json, donc ce blocage est volontaire et ne doit pas être
+        // contourné. alerts.php?action=list est prévu pour l'accès public
+        // en lecture (pas d'authentification requise sur cette action).
+        //
+        // Par ailleurs, le .htaccess du dossier api/ bloque les GET
+        // "?action=..." dépourvus d'en-tête Referer (heuristique anti-scan).
+        // fetch() de Node (undici) n'envoie jamais de Referer par défaut
+        // contrairement à un navigateur, il faut donc le fournir explicitement.
+        const fetchOptions: any = {
+            headers: { 'Referer': process.env.INVENTAIRE_ALERTS_URL }
+        };
+        if (cookieHeader) {
+            fetchOptions.headers['Cookie'] = cookieHeader;
+        }
+ 
+        const response = await fetch(process.env.INVENTAIRE_ALERTS_URL, fetchOptions);
+ 
+        if (!response.ok) {
+            console.error('Inventory API returned status', response.status);
+            return res.status(response.status).json({ error: 'Failed to fetch inventory' });
+        }
+ 
+        const data = await response.json();
+        res.json(data);
+    } catch (e: any) {
+        console.error('Inventory Fetch Error:', e.message);
+        res.status(500).json({ detail: e.message });
+    }
+});
+
+
 app.get('/api/ip', (req, res) => {
     const nets = networkInterfaces();
     let ipAddr = 'localhost';
