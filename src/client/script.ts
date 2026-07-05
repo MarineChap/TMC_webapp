@@ -8,6 +8,7 @@ let trafficMapInstance: any = null;
 let trafficMarkersLayer: any = null;
 let trafficIncidentControl: any = null;
 let trafficIncidents: any[] = [];
+let currentInventoryAlerts: any[] = [];
 
 interface CarouselItem {
     text?: string;
@@ -60,6 +61,26 @@ document.addEventListener('DOMContentLoaded', () => {
         fetchTrafficIncidents();
     }, 300000);
 
+    // Vérification des alertes d'inventaire toutes les minutes
+    setInterval(async () => {
+        try {
+            const invResp = await fetch(`/api/inventory-alerts?t=${new Date().getTime()}`);
+            if (invResp.ok) {
+                const newAlerts = await invResp.json();
+                // Si les alertes ont changé, on recharge tout l'affichage
+                if (JSON.stringify(newAlerts) !== JSON.stringify(currentInventoryAlerts)) {
+                    console.log('Inventory alerts changed, reloading display...');
+                    currentInventoryAlerts = newAlerts; // BUGFIX : sans cette ligne, la référence
+                                                          // restait figée sur [] et une résolution
+                                                          // totale des alertes n'était jamais détectée
+                    loadData();
+                }
+            }
+        } catch (error) {
+            // Ignorer les erreurs silencieusement
+        }
+    }, 60000);
+
     const sdmisCarousel = new SdmisNewsCarousel('sdmis-carousel');
     sdmisCarousel.init();
 
@@ -104,7 +125,21 @@ async function loadData() {
         }
         const data: DbData = await response.json();
 
-        renderMainCarousel(data);
+        let inventoryAlerts: any[] = [];
+        try {
+            const invResp = await fetch(`/api/inventory-alerts?t=${new Date().getTime()}`);
+            if (invResp.ok) {
+                inventoryAlerts = await invResp.json();
+            }
+        } catch (e) {
+            console.error('Failed to fetch inventory alerts:', e);
+        }
+        // Garde la référence globale synchronisée avec ce qui est réellement rendu,
+        // pour que la comparaison du polling (setInterval) ne compare jamais contre
+        // une valeur figée.
+        currentInventoryAlerts = inventoryAlerts;
+
+        renderMainCarousel(data, inventoryAlerts);
         fetchWeather();
         fetchWeatherAlerts();
         renderEvents(data.events);
@@ -146,7 +181,7 @@ function startAutoReload() {
     }, 2000); // Check every 2 seconds
 }
 
-function renderMainCarousel(data: DbData) {
+function renderMainCarousel(data: DbData, inventoryAlerts: any[] = []) {
     const container = document.getElementById('main-carousel');
     if (!container) return;
 
@@ -162,6 +197,30 @@ function renderMainCarousel(data: DbData) {
     trafficIncidentControl = null;
 
     const slides: { title: string, content: string, type?: string, category?: string }[] = [];
+
+    // Add Inventory Alerts
+    if (inventoryAlerts && inventoryAlerts.length > 0) {
+        inventoryAlerts.forEach(alert => {
+            const vehicleName = alert.vehicle_id || 'Inconnu';
+            const locationName = alert.location_name || '';
+            const itemName = alert.item_name || '';
+            const alertType = alert.alert_type || '';
+            const comment = alert.comment || '';
+
+            const contentHtml = `🚨 <b>Anomalie signalée sur ${vehicleName}</b><br><br>
+<b>Emplacement :</b> ${locationName}<br>
+<b>Matériel :</b> ${itemName}<br>
+<b>Problème :</b> <span style="color: #c0392b;">${alertType}</span>
+${comment ? `<br><br>💬 <i>Commentaire : ${comment}</i>` : ''}`;
+
+            slides.push({
+                title: "Alerte Matériel",
+                content: renderStandardSlide({ text: contentHtml }),
+                type: 'message',
+                category: 'alerteInventaire'
+            });
+        });
+    }
 
     // Add Chief Messages
     data.chiefMessages.forEach(msg => {
