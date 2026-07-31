@@ -476,7 +476,7 @@ app.get('/api/inventory-alerts', async (req, res) => {
         // Récupération des alertes avec le cookie si obtenu
         //
         // IMPORTANT : INVENTAIRE_ALERTS_URL doit pointer vers l'API PHP
-        // (ex: https://stock-tmc.duckdns.org/api/alerts.php?action=list)
+        // (ex: https://<votre-domaine>/api/alerts.php?action=list)
         // et NON vers data/alerts.json directement. Le .htaccess racine du NAS
         // bloque tout accès direct au dossier data/ sans aucune exception
         // possible (RewriteRule ^data/ - [F,L]) — ce dossier contient aussi
