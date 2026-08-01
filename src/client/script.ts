@@ -200,22 +200,48 @@ function renderMainCarousel(data: DbData, inventoryAlerts: any[] = []) {
 
     // Add Inventory Alerts
     if (inventoryAlerts && inventoryAlerts.length > 0) {
+        // Grouper les alertes par véhicule
+        const alertsByVehicle: Record<string, any[]> = {};
         inventoryAlerts.forEach(alert => {
             const vehicleName = alert.vehicle_id || 'Inconnu';
-            const locationName = alert.location_name || '';
-            const itemName = alert.item_name || '';
-            const alertType = alert.alert_type || '';
-            const comment = alert.comment || '';
+            if (!alertsByVehicle[vehicleName]) {
+                alertsByVehicle[vehicleName] = [];
+            }
+            alertsByVehicle[vehicleName].push(alert);
+        });
 
-            const contentHtml = `🚨 <b>Anomalie signalée sur ${vehicleName}</b><br><br>
-<b>Emplacement :</b> ${locationName}<br>
-<b>Matériel :</b> ${itemName}<br>
-<b>Problème :</b> <span style="color: #c0392b;">${alertType}</span>
-${comment ? `<br><br>💬 <i>Commentaire : ${comment}</i>` : ''}`;
+        // Créer une slide pour chaque véhicule contenant ses alertes
+        Object.entries(alertsByVehicle).forEach(([vehicleName, alerts]) => {
+            let alertsHtml = '';
+            
+            alerts.forEach(alert => {
+                const locationName = alert.location_name || '';
+                const itemName = alert.item_name || '';
+                const alertType = alert.alert_type || '';
+                const comment = alert.comment || '';
+
+                alertsHtml += `
+                    <div style="background-color: rgba(255, 255, 255, 0.7); border-left: 6px solid #c0392b; padding: 16px; margin-bottom: 16px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); font-size: 1.25rem; line-height: 1.6; color: #2c3e50; text-align: left;">
+                        <div style="font-weight: 700; font-size: 1.4rem; margin-bottom: 10px; color: #c0392b;"><i class="fa-solid fa-triangle-exclamation" style="margin-right: 8px;"></i>${itemName}</div>
+                        <div><strong>Emplacement :</strong> ${locationName}</div>
+                        <div><strong>Problème :</strong> <span>${alertType}</span></div>
+                        ${comment ? `<div style="margin-top: 12px; font-style: italic; color: #555; background: rgba(0,0,0,0.03); padding: 8px; border-radius: 4px;">💬 ${comment}</div>` : ''}
+                    </div>
+                `;
+            });
+
+            // Ne pas utiliser renderStandardSlide pour éviter que fitSlideText ne grossisse le texte
+            const customContent = `
+                <div class="carousel-slide-content auto-scroll-yoyo" style="display: block; padding: 30px; overflow-y: hidden; height: 100%;">
+                    <div style="width: 100%; max-width: 900px; margin: 0 auto;">
+                        ${alertsHtml}
+                    </div>
+                </div>
+            `;
 
             slides.push({
-                title: "Alerte Matériel",
-                content: renderStandardSlide({ text: contentHtml }),
+                title: `Alertes Matériel - ${vehicleName}`,
+                content: customContent,
                 type: 'message',
                 category: 'alerteInventaire'
             });
@@ -697,6 +723,50 @@ function fitActiveMainSlide(): void {
     if (active) requestAnimationFrame(() => fitSlideText(active));
 }
 
+let currentYoyoScrollReq: number | null = null;
+function startYoyoScroll(element: HTMLElement) {
+    if (currentYoyoScrollReq) {
+        cancelAnimationFrame(currentYoyoScrollReq);
+        currentYoyoScrollReq = null;
+    }
+    
+    if (!element || element.scrollHeight <= element.clientHeight) {
+        if (element) element.scrollTop = 0;
+        return;
+    }
+    
+    element.scrollTop = 0;
+    const maxScroll = element.scrollHeight - element.clientHeight;
+    
+    const scrollSpeed = 50; 
+    const duration = (maxScroll / scrollSpeed) * 1000;
+    const delay = 2000;
+    
+    let startTime: number | null = null;
+    
+    function step(timestamp: number) {
+        if (!startTime) startTime = timestamp;
+        const elapsed = timestamp - startTime;
+        
+        if (elapsed < delay) {
+            element.scrollTop = 0;
+        } else if (elapsed < delay + duration) {
+            const progress = (elapsed - delay) / duration;
+            element.scrollTop = maxScroll * progress;
+        } else if (elapsed < delay * 2 + duration) {
+            element.scrollTop = maxScroll;
+        } else if (elapsed < delay * 2 + duration * 2) {
+            const progress = (elapsed - (delay * 2 + duration)) / duration;
+            element.scrollTop = maxScroll * (1 - progress);
+        } else {
+            startTime = timestamp; // loop
+        }
+        currentYoyoScrollReq = requestAnimationFrame(step);
+    }
+    
+    currentYoyoScrollReq = requestAnimationFrame(step);
+}
+
 let fitListenersBound = false;
 function bindFitListeners(): void {
     if (fitListenersBound) return;
@@ -954,8 +1024,22 @@ function initCarousel(carouselId: string) {
         }
 
         // Auto-fit text of the newly active slide once layout settles.
-        const activeSlide = slides[index];
-        if (activeSlide) requestAnimationFrame(() => fitSlideText(activeSlide));
+        const activeSlide = slides[index] as HTMLElement;
+        
+        // Stop any previous scroll
+        if (currentYoyoScrollReq) {
+            cancelAnimationFrame(currentYoyoScrollReq);
+            currentYoyoScrollReq = null;
+        }
+
+        if (activeSlide) requestAnimationFrame(() => {
+            fitSlideText(activeSlide);
+            
+            const scrollContainer = activeSlide.querySelector('.auto-scroll-yoyo') as HTMLElement;
+            if (scrollContainer) {
+                startYoyoScroll(scrollContainer);
+            }
+        });
     }
 
     const BASE_DURATION = 5000;
@@ -963,6 +1047,9 @@ function initCarousel(carouselId: string) {
     function getSlideDuration(index: number): number {
         const slide = slides[index] as HTMLElement;
         const type = slide?.dataset?.slideType || '';
+        const category = slide?.dataset?.category || '';
+        
+        if (category === 'alerteInventaire') return BASE_DURATION * 3; // Give more time for scrolling
         if (type === 'traffic' || type === 'recruits' || type === 'weather') return BASE_DURATION * 2;
         if (type === 'message-image') return BASE_DURATION * 1.5;
         return BASE_DURATION;
