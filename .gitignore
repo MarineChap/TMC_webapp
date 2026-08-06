@@ -1,6 +1,9 @@
 .env
 node_modules
 
+# Certificat TLS auto-signé généré sur chaque machine (clé privée : jamais versionnée)
+certs/
+
 # Uploaded images (runtime content) are never versioned, but app branding
 # assets (logo…) under assets/branding/ are.
 assets/*

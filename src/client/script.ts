@@ -178,7 +178,7 @@ function startAutoReload() {
         } catch (error) {
             console.error('Error checking for updates:', error);
         }
-    }, 2000); // Check every 2 seconds
+    }, 30000); // Check every 30 seconds (limite les lectures disque côté serveur, important sur carte SD)
 }
 
 function renderMainCarousel(data: DbData, inventoryAlerts: any[] = []) {

@@ -1,12 +1,16 @@
-# Guide d'Optimisation pour Raspberry Pi 4
+# Guide d'Optimisation pour Raspberry Pi 4 / Pi 3
 
-Ce guide explique comment déployer et faire fonctionner cette application de manière optimale sur une Raspberry Pi 4 avec Node.js 20+.
+Ce guide explique comment déployer et faire fonctionner cette application de manière optimale sur une Raspberry Pi 4 (ou Pi 3) avec Node.js 20+.
+
+**Sur Pi 3** (moins de RAM, CPU plus lent) : privilégiez impérativement l'**Option A** de la
+section 3 (build sur PC, transfert de `dist/`) — builder Vite/TypeScript directement sur une
+Pi 3 est lent et consomme facilement toute la RAM disponible, même avec du swap.
 
 ## 0. Données de production (IMPORTANT — à lire en premier)
 
 Les données runtime ne sont **pas** versionnées dans git :
 - `data/db.json` — la base de données
-- `data/logs.json` — les journaux d'activité
+- `data/logs.ndjson` — les journaux d'activité (voir §0.5 ; ancien nom : `data/logs.json`)
 - `assets/images/` — les images uploadées depuis l'app
 
 Seul `data/db.example.json` (une base vide) est dans le dépôt. Au premier démarrage,
@@ -45,6 +49,107 @@ pm2 restart tmc-app                 # ou: npm start
 ```
 
 `data/` et `assets/images/` ne sont jamais touchés par ces commandes : la prod est en sécurité.
+
+## 0.5 Robustesse disque / risque de corruption de la carte SD
+
+Les cartes SD tolèrent mal les coupures de courant en pleine écriture et l'usure liée à un
+grand nombre d'écritures répétées. L'application intègre plusieurs protections :
+
+- **Écritures atomiques** : `data/db.json` et le fichier de logs ne sont jamais écrasés
+  directement. Le serveur écrit dans un fichier temporaire (`*.tmp-<pid>-<ts>`) puis le
+  renomme (`rename` est atomique sur un même système de fichiers). En cas de coupure de
+  courant pendant l'écriture, l'ancien fichier reste intact — jamais de JSON tronqué.
+- **Logs en append-only (`data/logs.ndjson`)** : chaque action (connexion, ajout, modif,
+  suppression) est ajoutée en une seule ligne (`fs.appendFile`), sans relire ni réécrire tout
+  l'historique. Avant ce changement, `data/logs.json` était un tableau JSON entièrement
+  réécrit à chaque action : plus l'historique grossissait, plus chaque écriture coûtait cher.
+  Le fichier est automatiquement tronqué aux 500 entrées les plus récentes dès qu'il dépasse
+  1000 entrées, pour éviter une croissance illimitée.
+  - Migration automatique et unique depuis l'ancien `data/logs.json` (tableau) vers
+    `data/logs.ndjson` au premier démarrage après mise à jour. L'ancien fichier n'est pas
+    supprimé automatiquement (sécurité) — vous pouvez le supprimer manuellement une fois la
+    migration vérifiée (`cat data/logs.ndjson`).
+- **Polling client réduit** : l'auto-reload de l'écran passe de 2s à 5s entre chaque requête
+  `/api/last-modified`, ce qui réduit d'environ 60% les lectures disque côté serveur pour
+  chaque écran connecté.
+- **Journal systemd en RAM (`Storage=volatile`)** : `tmc-app.service` redirige stdout/stderr
+  vers `syslog` (donc journald), et l'appli fait un `console.log`/`console.error` à chaque
+  action (login, save/update/delete, cleanup...). Par défaut journald persiste ça sur la
+  carte SD en continu, en plus des écritures dans `data/logs.ndjson` — un canal d'écriture
+  totalement indépendant des optimisations ci-dessus. Le fichier
+  `etc/systemd/journald.conf.d/tmc-volatile.conf` du dépôt force le journal en RAM
+  (`tmpfs`, perdu au redémarrage, mais consultable en direct via `journalctl -u tmc-app -f`
+  pendant que le service tourne) :
+  ```bash
+  sudo mkdir -p /etc/systemd/journald.conf.d
+  sudo cp etc/systemd/journald.conf.d/tmc-volatile.conf /etc/systemd/journald.conf.d/
+  sudo systemctl restart systemd-journald
+  ```
+  ⚠️ Ceci s'applique à **tout** le journal système (pas seulement tmc-app) : acceptable sur
+  une Pi dédiée à cette appli, à évaluer si la Pi héberge d'autres services dont vous voulez
+  garder les logs persistants après reboot.
+
+Recommandations complémentaires côté matériel, surtout sur Pi 3 :
+- Utilisez une carte SD de qualité (A1/A2, endurance élevée) plutôt qu'une carte d'entrée de
+  gamme — l'usure par écriture est la première cause de corruption sur Pi.
+- Si possible, démarrez depuis une clé USB/SSD plutôt que la carte SD (la Pi 3B+ le supporte
+  nativement ; la Pi 3B nécessite une mise à jour du firmware de boot).
+- Gardez un onduleur (UPS) ou au minimum coupez l'app proprement (`systemctl stop tmc-app`)
+  avant de débrancher l'alimentation.
+
+## 0.6 HTTPS (réseau local)
+
+Le serveur écoute en HTTP sur `PORT` (8001 par défaut) comme avant. Si un certificat est
+présent dans `certs/cert.pem` + `certs/key.pem`, il écoute **aussi** en HTTPS sur
+`HTTPS_PORT` (8443 par défaut) — les deux tournent en parallèle, rien n'est cassé pour les
+usages HTTP existants. Le certificat n'est jamais versionné (clé privée) : à générer une
+fois, directement sur la Pi.
+
+Ce site n'étant accessible que sur le réseau local (pas de nom de domaine public), on utilise
+un certificat auto-signé plutôt que Let's Encrypt (qui nécessite un domaine + le port 80
+ouvert sur Internet). Conséquence : chaque navigateur affichera un avertissement
+"connexion non sécurisée" la première fois — c'est normal, il suffit d'accepter
+("Avancé" → "Continuer vers le site").
+
+```bash
+cd ~/Documents/TMC_webapp
+mkdir -p certs
+openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+  -keyout certs/key.pem -out certs/cert.pem \
+  -subj "/CN=raspberrypi.local" \
+  -addext "subjectAltName=DNS:raspberrypi.local,IP:$(hostname -I | awk '{print $1}')"
+sudo systemctl restart tmc-app
+```
+
+Accès : `https://raspberrypi.local:8443` (ou `https://<IP de la Pi>:8443`).
+
+Le certificat est valide 10 ans ; à régénérer si l'IP de la Pi change (adresse en dur dans le
+`subjectAltName`) — ou passez en DHCP réservation/IP fixe côté routeur pour éviter le souci.
+
+### Port 443 (sans avoir à taper le port) — optionnel, Pi uniquement
+
+Pour accéder simplement à `https://raspberrypi.local` sans `:8443`, il faut le vrai port HTTPS
+par défaut (443). Les ports <1024 sont réservés à root sous Linux ; plutôt que de faire tourner
+toute l'appli en root, on accorde uniquement au binaire `node` le droit de les utiliser :
+
+```bash
+sudo setcap "cap_net_bind_service=+ep" $(readlink -f $(which node))
+```
+
+⚠️ Cette capacité est attachée au **fichier binaire** `node` : si vous mettez à jour Node.js
+(nouvelle version via NodeSource), il faudra la réappliquer sur le nouveau binaire.
+
+Puis, dans `.env` sur la Pi (jamais versionné) :
+```
+HTTPS_PORT=443
+```
+
+```bash
+sudo systemctl restart tmc-app
+```
+
+Sans cette étape, `HTTPS_PORT` reste à sa valeur par défaut (8443) — pas besoin de `setcap` ni
+de droits particuliers.
 
 ## 1. Installation des prérequis (Node.js, npm, et Vite)
 
@@ -141,6 +246,14 @@ En production, n'utilisez pas `npm run dev` ou `tsx`. Utilisez Node directement 
 
   # Pour voir le statut : sudo systemctl status tmc-app
   # Pour voir les logs : journalctl -u tmc-app -f
+  ```
+
+  Pensez aussi à installer le journal en RAM (§0.5) pour éviter que systemd n'écrive en
+  continu sur la carte SD :
+  ```bash
+  sudo mkdir -p /etc/systemd/journald.conf.d
+  sudo cp etc/systemd/journald.conf.d/tmc-volatile.conf /etc/systemd/journald.conf.d/
+  sudo systemctl restart systemd-journald
   ```
 
 ## 5. Docker (Optionnel)

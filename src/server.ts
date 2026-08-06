@@ -5,6 +5,8 @@ import crypto from 'crypto';
 import dotenv from 'dotenv';
 import path from 'path';
 import fs from 'fs/promises';
+import { existsSync, readFileSync } from 'fs';
+import https from 'https';
 import { networkInterfaces } from 'os';
 import { fileURLToPath } from 'url';
 
@@ -18,9 +20,21 @@ dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 8001;
+const HTTPS_PORT = process.env.HTTPS_PORT ? parseInt(process.env.HTTPS_PORT, 10) : 8443;
+// Certificat auto-signé généré localement (voir PI_GUIDE.md) — jamais versionné (.gitignore).
+// Absent en dev : le serveur tourne alors en HTTP seul, sans erreur.
+const CERT_FILE = path.join(PROJECT_ROOT, 'certs/cert.pem');
+const KEY_FILE = path.join(PROJECT_ROOT, 'certs/key.pem');
 const DB_FILE = path.join(PROJECT_ROOT, 'data/db.json');
 const DB_SEED_FILE = path.join(PROJECT_ROOT, 'data/db.example.json');
-const LOG_FILE = path.join(PROJECT_ROOT, 'data/logs.json');
+// Les logs sont stockés en JSON Lines (un objet par ligne) et non plus en tableau
+// JSON classique : ça permet d'ajouter une entrée avec un simple append disque
+// (pas de relecture + réécriture complète du fichier à chaque action), ce qui
+// réduit fortement l'usure/risque de corruption de la carte SD sur Raspberry Pi.
+const LOG_FILE_LEGACY = path.join(PROJECT_ROOT, 'data/logs.json'); // ancien format (tableau), lu une seule fois pour migration
+const LOG_FILE = path.join(PROJECT_ROOT, 'data/logs.ndjson');
+const MAX_LOG_ENTRIES = 1000; // au-delà, on tronque aux MAX_LOG_ENTRIES/2 plus récentes
+const LOG_ROTATE_CHECK_EVERY = 200; // ne vérifie la taille que tous les N appends, pas à chaque écriture
 const UPLOAD_DIR = path.join(PROJECT_ROOT, 'assets/images');
 
 const EMPTY_DB = { chiefMessages: [], amicalistMessages: [], recruits: [], events: [], flashNews: [], sdmisNews: [] };
@@ -81,6 +95,15 @@ const upload = multer({ storage });
 // Synchronous-like file lock mechanism (simple for Node)
 let isWriting = false;
 
+// Écriture atomique : on écrit dans un fichier temporaire puis on renomme (rename
+// est atomique sur le même système de fichiers). Ça évite qu'une coupure de
+// courant en pleine écriture ne laisse un JSON tronqué/corrompu sur la carte SD.
+async function atomicWriteFile(filePath: string, data: string) {
+    const tmpFile = `${filePath}.tmp-${process.pid}-${Date.now()}`;
+    await fs.writeFile(tmpFile, data, 'utf-8');
+    await fs.rename(tmpFile, filePath);
+}
+
 async function loadDb() {
     try {
         const data = await fs.readFile(DB_FILE, 'utf-8');
@@ -99,31 +122,76 @@ async function saveDb(data: any) {
     }
     isWriting = true;
     try {
-        await fs.writeFile(DB_FILE, JSON.stringify(data, null, 2), 'utf-8');
+        await atomicWriteFile(DB_FILE, JSON.stringify(data, null, 2));
     } finally {
         isWriting = false;
     }
 }
 
+// Migre l'ancien format (tableau JSON unique) vers le NDJSON append-only, une
+// seule fois. N'écrase jamais logs.ndjson s'il existe déjà.
+async function migrateLegacyLogsIfNeeded() {
+    try {
+        await fs.access(LOG_FILE);
+        return; // le nouveau fichier existe déjà, rien à faire
+    } catch { /* pas encore migré */ }
+
+    try {
+        const raw = await fs.readFile(LOG_FILE_LEGACY, 'utf-8');
+        const logs = JSON.parse(raw);
+        if (Array.isArray(logs) && logs.length > 0) {
+            const lines = logs.map((l: any) => JSON.stringify(l)).join('\n') + '\n';
+            await atomicWriteFile(LOG_FILE, lines);
+            console.log(`Migrated ${logs.length} log entries from logs.json to logs.ndjson`);
+        }
+    } catch (e: any) {
+        if (e.code !== 'ENOENT') console.error('Legacy log migration failed:', e);
+    }
+}
+migrateLegacyLogsIfNeeded().catch(console.error);
+
+let logWriteCounter = 0;
+
+async function readAllLogs(): Promise<any[]> {
+    try {
+        const raw = await fs.readFile(LOG_FILE, 'utf-8');
+        return raw.split('\n').filter(Boolean).map(line => JSON.parse(line));
+    } catch (e: any) {
+        if (e.code === 'ENOENT') return [];
+        throw e;
+    }
+}
+
+// Tronque le fichier de logs s'il dépasse MAX_LOG_ENTRIES, pour éviter une
+// croissance illimitée (et donc des écritures de plus en plus lourdes) au fil
+// du temps. Ne s'exécute que périodiquement, pas à chaque log.
+async function rotateLogsIfNeeded() {
+    const logs = await readAllLogs();
+    if (logs.length <= MAX_LOG_ENTRIES) return;
+    const trimmed = logs.slice(-Math.floor(MAX_LOG_ENTRIES / 2));
+    const lines = trimmed.map(l => JSON.stringify(l)).join('\n') + '\n';
+    await atomicWriteFile(LOG_FILE, lines);
+    console.log(`Rotated logs.ndjson: kept last ${trimmed.length} of ${logs.length} entries`);
+}
+
 async function addLog(action: string, metadata: any = {}) {
     try {
-        let logs = [];
-        try {
-            const data = await fs.readFile(LOG_FILE, 'utf-8');
-            logs = JSON.parse(data);
-        } catch (e: any) {
-            if (e.code !== 'ENOENT') console.error("Error reading logs:", e);
-        }
-
         const newLog = {
             timestamp: new Date().toISOString(),
             action,
             ...metadata
         };
 
-        logs.push(newLog);
-        await fs.writeFile(LOG_FILE, JSON.stringify(logs, null, 2), 'utf-8');
+        // Append pur : pas de lecture ni de réécriture du fichier existant, coût
+        // constant quel que soit l'historique déjà accumulé.
+        await fs.appendFile(LOG_FILE, JSON.stringify(newLog) + '\n', 'utf-8');
         console.log(`Log added: ${action}`);
+
+        logWriteCounter++;
+        if (logWriteCounter >= LOG_ROTATE_CHECK_EVERY) {
+            logWriteCounter = 0;
+            rotateLogsIfNeeded().catch(e => console.error('Log rotation failed:', e));
+        }
     } catch (e) {
         console.error("Failed to add log:", e);
     }
@@ -349,8 +417,7 @@ app.get('/api/logs', async (req: Request, res: Response) => {
         return res.status(401).json({ detail: "Accès refusé" });
     }
     try {
-        const logsData = await fs.readFile(LOG_FILE, 'utf-8');
-        res.json(JSON.parse(logsData));
+        res.json(await readAllLogs());
     } catch (e: any) {
         res.status(500).json({ detail: e.message || String(e) });
     }
@@ -538,3 +605,10 @@ app.use((req, res) => {
 app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server listening on port ${PORT}`);
 });
+
+if (existsSync(CERT_FILE) && existsSync(KEY_FILE)) {
+    const httpsOptions = { key: readFileSync(KEY_FILE), cert: readFileSync(CERT_FILE) };
+    https.createServer(httpsOptions, app).listen(HTTPS_PORT, '0.0.0.0', () => {
+        console.log(`Server listening (HTTPS) on port ${HTTPS_PORT}`);
+    });
+}
