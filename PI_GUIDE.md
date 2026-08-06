@@ -97,6 +97,35 @@ Recommandations complémentaires côté matériel, surtout sur Pi 3 :
 - Gardez un onduleur (UPS) ou au minimum coupez l'app proprement (`systemctl stop tmc-app`)
   avant de débrancher l'alimentation.
 
+## 0.6 HTTPS (réseau local)
+
+Le serveur écoute en HTTP sur `PORT` (8001 par défaut) comme avant. Si un certificat est
+présent dans `certs/cert.pem` + `certs/key.pem`, il écoute **aussi** en HTTPS sur
+`HTTPS_PORT` (8443 par défaut) — les deux tournent en parallèle, rien n'est cassé pour les
+usages HTTP existants. Le certificat n'est jamais versionné (clé privée) : à générer une
+fois, directement sur la Pi.
+
+Ce site n'étant accessible que sur le réseau local (pas de nom de domaine public), on utilise
+un certificat auto-signé plutôt que Let's Encrypt (qui nécessite un domaine + le port 80
+ouvert sur Internet). Conséquence : chaque navigateur affichera un avertissement
+"connexion non sécurisée" la première fois — c'est normal, il suffit d'accepter
+("Avancé" → "Continuer vers le site").
+
+```bash
+cd ~/Documents/TMC_webapp
+mkdir -p certs
+openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+  -keyout certs/key.pem -out certs/cert.pem \
+  -subj "/CN=raspberrypi.local" \
+  -addext "subjectAltName=DNS:raspberrypi.local,IP:$(hostname -I | awk '{print $1}')"
+sudo systemctl restart tmc-app
+```
+
+Accès : `https://raspberrypi.local:8443` (ou `https://<IP de la Pi>:8443`).
+
+Le certificat est valide 10 ans ; à régénérer si l'IP de la Pi change (adresse en dur dans le
+`subjectAltName`) — ou passez en DHCP réservation/IP fixe côté routeur pour éviter le souci.
+
 ## 1. Installation des prérequis (Node.js, npm, et Vite)
 
 Sur une Raspberry Pi 4 (sous Raspberry Pi OS/Debian), il est recommandé d'installer une version récente de Node.js (v20+) via le dépôt NodeSource. La version par défaut d'apt est souvent trop ancienne. `npm` est installé automatiquement avec Node.js.

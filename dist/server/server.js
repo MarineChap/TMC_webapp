@@ -5,6 +5,8 @@ import crypto from 'crypto';
 import dotenv from 'dotenv';
 import path from 'path';
 import fs from 'fs/promises';
+import { existsSync, readFileSync } from 'fs';
+import https from 'https';
 import { networkInterfaces } from 'os';
 import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
@@ -14,6 +16,11 @@ const PROJECT_ROOT = path.resolve(__dirname, __dirname.includes(path.join('dist'
 dotenv.config();
 const app = express();
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 8001;
+const HTTPS_PORT = process.env.HTTPS_PORT ? parseInt(process.env.HTTPS_PORT, 10) : 8443;
+// Certificat auto-signé généré localement (voir PI_GUIDE.md) — jamais versionné (.gitignore).
+// Absent en dev : le serveur tourne alors en HTTP seul, sans erreur.
+const CERT_FILE = path.join(PROJECT_ROOT, 'certs/cert.pem');
+const KEY_FILE = path.join(PROJECT_ROOT, 'certs/key.pem');
 const DB_FILE = path.join(PROJECT_ROOT, 'data/db.json');
 const DB_SEED_FILE = path.join(PROJECT_ROOT, 'data/db.example.json');
 // Les logs sont stockés en JSON Lines (un objet par ligne) et non plus en tableau
@@ -484,3 +491,9 @@ app.use((req, res) => {
 app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server listening on port ${PORT}`);
 });
+if (existsSync(CERT_FILE) && existsSync(KEY_FILE)) {
+    const httpsOptions = { key: readFileSync(KEY_FILE), cert: readFileSync(CERT_FILE) };
+    https.createServer(httpsOptions, app).listen(HTTPS_PORT, '0.0.0.0', () => {
+        console.log(`Server listening (HTTPS) on port ${HTTPS_PORT}`);
+    });
+}
