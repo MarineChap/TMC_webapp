@@ -238,11 +238,11 @@ function renderMainCarousel(data: DbData, inventoryAlerts: any[] = []) {
 
                 const bagsHtml = page.map(([bag, items]) => `
                     <div class="inventory-alert-bag-card">
-                        <h4 class="inventory-alert-bag-name">${bag}</h4>
+                        <h4 class="inventory-alert-bag-name">🎒 ${bag}</h4>
                         ${items.map(alert => `
                             <div class="inventory-alert-item">
                                 <div class="inventory-alert-item-row">
-                                    <span class="inventory-alert-item-name">${alert.item_name || ''}</span>
+                                    <span class="inventory-alert-item-name">⚠️ ${alert.item_name || ''}</span>
                                     <span class="inventory-alert-item-problem">${alert.alert_type || ''}</span>
                                 </div>
                                 ${alert.comment ? `<div class="inventory-alert-item-comment">💬 ${alert.comment}</div>` : ''}
