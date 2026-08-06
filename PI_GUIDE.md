@@ -1,12 +1,16 @@
-# Guide d'Optimisation pour Raspberry Pi 4
+# Guide d'Optimisation pour Raspberry Pi 4 / Pi 3
 
-Ce guide explique comment déployer et faire fonctionner cette application de manière optimale sur une Raspberry Pi 4 avec Node.js 20+.
+Ce guide explique comment déployer et faire fonctionner cette application de manière optimale sur une Raspberry Pi 4 (ou Pi 3) avec Node.js 20+.
+
+**Sur Pi 3** (moins de RAM, CPU plus lent) : privilégiez impérativement l'**Option A** de la
+section 3 (build sur PC, transfert de `dist/`) — builder Vite/TypeScript directement sur une
+Pi 3 est lent et consomme facilement toute la RAM disponible, même avec du swap.
 
 ## 0. Données de production (IMPORTANT — à lire en premier)
 
 Les données runtime ne sont **pas** versionnées dans git :
 - `data/db.json` — la base de données
-- `data/logs.json` — les journaux d'activité
+- `data/logs.ndjson` — les journaux d'activité (voir §0.5 ; ancien nom : `data/logs.json`)
 - `assets/images/` — les images uploadées depuis l'app
 
 Seul `data/db.example.json` (une base vide) est dans le dépôt. Au premier démarrage,
@@ -45,6 +49,37 @@ pm2 restart tmc-app                 # ou: npm start
 ```
 
 `data/` et `assets/images/` ne sont jamais touchés par ces commandes : la prod est en sécurité.
+
+## 0.5 Robustesse disque / risque de corruption de la carte SD
+
+Les cartes SD tolèrent mal les coupures de courant en pleine écriture et l'usure liée à un
+grand nombre d'écritures répétées. L'application intègre plusieurs protections :
+
+- **Écritures atomiques** : `data/db.json` et le fichier de logs ne sont jamais écrasés
+  directement. Le serveur écrit dans un fichier temporaire (`*.tmp-<pid>-<ts>`) puis le
+  renomme (`rename` est atomique sur un même système de fichiers). En cas de coupure de
+  courant pendant l'écriture, l'ancien fichier reste intact — jamais de JSON tronqué.
+- **Logs en append-only (`data/logs.ndjson`)** : chaque action (connexion, ajout, modif,
+  suppression) est ajoutée en une seule ligne (`fs.appendFile`), sans relire ni réécrire tout
+  l'historique. Avant ce changement, `data/logs.json` était un tableau JSON entièrement
+  réécrit à chaque action : plus l'historique grossissait, plus chaque écriture coûtait cher.
+  Le fichier est automatiquement tronqué aux 500 entrées les plus récentes dès qu'il dépasse
+  1000 entrées, pour éviter une croissance illimitée.
+  - Migration automatique et unique depuis l'ancien `data/logs.json` (tableau) vers
+    `data/logs.ndjson` au premier démarrage après mise à jour. L'ancien fichier n'est pas
+    supprimé automatiquement (sécurité) — vous pouvez le supprimer manuellement une fois la
+    migration vérifiée (`cat data/logs.ndjson`).
+- **Polling client réduit** : l'auto-reload de l'écran passe de 2s à 5s entre chaque requête
+  `/api/last-modified`, ce qui réduit d'environ 60% les lectures disque côté serveur pour
+  chaque écran connecté.
+
+Recommandations complémentaires côté matériel, surtout sur Pi 3 :
+- Utilisez une carte SD de qualité (A1/A2, endurance élevée) plutôt qu'une carte d'entrée de
+  gamme — l'usure par écriture est la première cause de corruption sur Pi.
+- Si possible, démarrez depuis une clé USB/SSD plutôt que la carte SD (la Pi 3B+ le supporte
+  nativement ; la Pi 3B nécessite une mise à jour du firmware de boot).
+- Gardez un onduleur (UPS) ou au minimum coupez l'app proprement (`systemctl stop tmc-app`)
+  avant de débrancher l'alimentation.
 
 ## 1. Installation des prérequis (Node.js, npm, et Vite)
 
