@@ -10,6 +10,34 @@ let trafficIncidentControl: any = null;
 let trafficIncidents: any[] = [];
 let currentInventoryAlerts: any[] = [];
 
+// State for the drag-and-drop slide designer (see initLayoutDesigner and friends below).
+const LAYOUT_CATEGORIES = new Set(['chiefMessages', 'amicalistMessages', 'sdmisNews']);
+let layoutBoxes: { text: LayoutBox | null; images: LayoutBox[] } = { text: null, images: [] };
+let layoutExtraTexts: TextZone[] = [];
+let layoutImageBlobUrls: string[] = [];
+let layoutUserModified = false;
+let currentFormCategory = '';
+let currentFormContainer: HTMLElement | null = null;
+
+// Percentages (0-100) of the slide's width/height — same coordinate space the
+// drag-and-drop layout canvas uses, so a saved box maps 1:1 onto the real slide.
+interface LayoutBox {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+}
+
+interface TextZone extends LayoutBox {
+    content: string;
+}
+
+interface SlideLayout {
+    text?: LayoutBox;
+    images?: LayoutBox[];
+    extraTexts?: TextZone[];
+}
+
 interface CarouselItem {
     text?: string;
     description?: string;
@@ -19,6 +47,7 @@ interface CarouselItem {
     images?: string[];
     name?: string;
     displayAuthor?: boolean;
+    layout?: SlideLayout;
 }
 
 interface EventItem {
@@ -184,6 +213,20 @@ function startAutoReload() {
     }, 30000); // Check every 30 seconds (limite les lectures disque côté serveur, important sur carte SD)
 }
 
+// Picks an emoji for a bag/location name based on keywords, so cards are
+// visually distinguishable at a glance instead of repeating the same icon.
+function getBagIcon(bagName: string): string {
+    const n = bagName.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    if (/vehicule entier/.test(n)) return '🚒';
+    if (/o2|oxygen|aerosol|respir/.test(n)) return '🫁';
+    if (/trauma|attelle|immobilisation/.test(n)) return '🩹';
+    if (/accouchement|naissance|bebe/.test(n)) return '👶';
+    if (/reanimation|rea\b|insufflateur|rcp/.test(n)) return '🫀';
+    if (/asup|anapen|allerg|anaphylact/.test(n)) return '💉';
+    if (/vert|dsa|defibrillat|electrode/.test(n)) return '⚡';
+    return '🎒';
+}
+
 function renderMainCarousel(data: DbData, inventoryAlerts: any[] = []) {
     const container = document.getElementById('main-carousel');
     if (!container) return;
@@ -241,7 +284,7 @@ function renderMainCarousel(data: DbData, inventoryAlerts: any[] = []) {
 
                 const bagsHtml = page.map(([bag, items]) => `
                     <div class="inventory-alert-bag-card">
-                        <h4 class="inventory-alert-bag-name">🎒 ${bag}</h4>
+                        <h4 class="inventory-alert-bag-name"><span class="inventory-alert-bag-icon">${getBagIcon(bag)}</span>${bag}</h4>
                         ${items.map(alert => `
                             <div class="inventory-alert-item">
                                 <div class="inventory-alert-item-row">
@@ -637,6 +680,25 @@ function renderStandardSlide(msg: CarouselItem): string {
     const gridHtml = `<div class="slide-grid" style="grid-template-columns: repeat(${cols}, 1fr)">${images.map(img => `<img src="${img}" class="grid-img" alt="">`).join('')}</div>`;
     const mediaHtml = `<figure class="slide-media"><img src="${images[0]}" class="slide-img" alt=""></figure>`;
 
+    // A custom drag-and-drop design (see initLayoutDesigner) overrides the automatic layouts below —
+    // each box is placed with the exact percentages the user chose in the editor.
+    const hasFreeform = msg.layout && (msg.layout.text || (msg.layout.images && msg.layout.images.length) || (msg.layout.extraTexts && msg.layout.extraTexts.length));
+    if (hasFreeform) {
+        const boxStyle = (box: LayoutBox) => `left:${box.x}%;top:${box.y}%;width:${box.w}%;height:${box.h}%;`;
+        const freeTextHtml = (textContent && msg.layout!.text)
+            ? `<div class="slide-text freeform-box" style="${boxStyle(msg.layout!.text!)}"><blockquote>${textContent}</blockquote>${citeHtml}</div>`
+            : '';
+        const freeImagesHtml = images.map((img, i) => {
+            const box = msg.layout!.images && msg.layout!.images[i];
+            if (!box) return '';
+            return `<figure class="slide-media freeform-box" style="${boxStyle(box)}"><img src="${img}" class="slide-img" alt=""></figure>`;
+        }).join('');
+        const freeExtraTextsHtml = (msg.layout!.extraTexts || [])
+            .map(zone => `<div class="slide-text freeform-box" style="${boxStyle(zone)}"><blockquote>${zone.content}</blockquote></div>`)
+            .join('');
+        return `<div class="carousel-slide-content layout-freeform">${freeTextHtml}${freeImagesHtml}${freeExtraTextsHtml}</div>`;
+    }
+
     // Each branch produces a bounded, fully-visible layout (see styles.css).
     if (textContent && hasMultipleImages) {
         // text + gallery
@@ -737,7 +799,7 @@ function fitSlideText(slide: Element): void {
         // capped at 32% for gallery), so the region's own overflow is a reliable
         // bound: grow the font until the content would overflow that slot. This
         // lets short captions use the available room instead of staying small.
-        if (box.clientHeight < 4 || region.clientHeight < 4 || region.clientWidth < 4) return;
+        if (!box || box.clientHeight < 4 || region.clientHeight < 4 || region.clientWidth < 4) return;
         const fitsBox = () =>
             region.scrollHeight <= region.clientHeight + 1 &&
             region.scrollWidth <= region.clientWidth + 1;
@@ -1080,6 +1142,11 @@ function initEditModal() {
         if (modalTitle) modalTitle.textContent = 'Ajouter un nouvel élément';
         currentEditItem = null;
         keptImages = {};
+        layoutImageBlobUrls.forEach(u => URL.revokeObjectURL(u));
+        layoutImageBlobUrls = [];
+        layoutBoxes = { text: null, images: [] };
+        layoutExtraTexts = [];
+        layoutUserModified = false;
         const existing = document.getElementById('existing-items-container');
         if (existing) existing.remove();
     }
@@ -1213,6 +1280,16 @@ function initEditModal() {
             return;
         }
 
+        // Only persist a custom design if the user actually dragged/resized a box —
+        // otherwise the item keeps its automatic layout (see renderStandardSlide).
+        if (layoutUserModified && LAYOUT_CATEGORIES.has(category)) {
+            formData.layout = {
+                text: layoutBoxes.text || undefined,
+                images: layoutBoxes.images.length ? layoutBoxes.images : undefined,
+                extraTexts: layoutExtraTexts.length ? layoutExtraTexts : undefined
+            };
+        }
+
         // Send to Server
         try {
             const token = localStorage.getItem('access_token');
@@ -1246,6 +1323,268 @@ function initEditModal() {
     });
 }
 
+function clampBox(v: number, min: number, max: number): number {
+    return Math.min(Math.max(v, min), max);
+}
+
+function applyBoxStyle(el: HTMLElement, box: LayoutBox) {
+    el.style.left = box.x + '%';
+    el.style.top = box.y + '%';
+    el.style.width = box.w + '%';
+    el.style.height = box.h + '%';
+}
+
+// Stacks boxes evenly top-to-bottom by default — a sensible starting point
+// (matches "texte en haut / image en bas") that the user can then drag freely.
+function defaultLayoutBox(index: number, total: number): LayoutBox {
+    const h = 100 / total;
+    return { x: 4, y: index * h + 1, w: 92, h: h - 2 };
+}
+
+function attachDragResize(el: HTMLElement, handle: HTMLElement, canvas: HTMLElement, getBox: () => LayoutBox, onChange: (box: LayoutBox) => void) {
+    let mode: 'move' | 'resize' | null = null;
+    let startX = 0, startY = 0;
+    let startBox: LayoutBox = getBox();
+
+    const onPointerMove = (e: PointerEvent) => {
+        if (!mode) return;
+        const rect = canvas.getBoundingClientRect();
+        const dx = ((e.clientX - startX) / rect.width) * 100;
+        const dy = ((e.clientY - startY) / rect.height) * 100;
+        const box: LayoutBox = mode === 'move'
+            ? { ...startBox, x: clampBox(startBox.x + dx, 0, 100 - startBox.w), y: clampBox(startBox.y + dy, 0, 100 - startBox.h) }
+            : { ...startBox, w: clampBox(startBox.w + dx, 8, 100 - startBox.x), h: clampBox(startBox.h + dy, 8, 100 - startBox.y) };
+        applyBoxStyle(el, box);
+        onChange(box);
+    };
+    const onPointerUp = () => {
+        mode = null;
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', onPointerUp);
+    };
+    el.addEventListener('pointerdown', (e) => {
+        mode = e.target === handle ? 'resize' : 'move';
+        startX = e.clientX;
+        startY = e.clientY;
+        startBox = { ...getBox() };
+        window.addEventListener('pointermove', onPointerMove);
+        window.addEventListener('pointerup', onPointerUp);
+        e.preventDefault();
+    });
+}
+
+interface LayoutBoxOptions {
+    label: string;
+    box: LayoutBox;
+    canvas: HTMLElement;
+    onChange: (box: LayoutBox) => void;
+    backgroundImage?: string;
+    /** Editable live-text preview (main message box or an extra text zone). */
+    editableContent?: { html: string; onInput: (html: string) => void };
+    onRemove?: () => void;
+}
+
+function createLayoutBoxEl(opts: LayoutBoxOptions): HTMLElement {
+    const el = document.createElement('div');
+    el.className = 'layout-box';
+    applyBoxStyle(el, opts.box);
+    if (opts.backgroundImage) el.style.backgroundImage = `url("${opts.backgroundImage}")`;
+
+    if (opts.editableContent) {
+        el.classList.add('layout-box-text');
+
+        // A dedicated grip bar to move the box — the content area below it stays
+        // plain contenteditable (click-to-place-caret would otherwise fight with drag).
+        const dragHandle = document.createElement('div');
+        dragHandle.className = 'layout-box-draghandle';
+        dragHandle.title = 'Déplacer';
+        dragHandle.textContent = '⠿⠿⠿';
+        el.appendChild(dragHandle);
+
+        const editable = document.createElement('div');
+        editable.className = 'layout-box-editable';
+        editable.contentEditable = 'true';
+        editable.innerHTML = opts.editableContent.html;
+        // Typing repositions the caret if we re-render on every keystroke, so only
+        // propagate the change outward — the box itself is left alone here.
+        editable.addEventListener('input', () => opts.editableContent!.onInput(editable.innerHTML));
+        // Let clicks inside place the caret normally — only the grip bar above drags the box.
+        editable.addEventListener('pointerdown', (e) => e.stopPropagation());
+        el.appendChild(editable);
+    } else {
+        const tag = document.createElement('span');
+        tag.className = 'layout-box-label';
+        tag.textContent = opts.label;
+        el.appendChild(tag);
+    }
+
+    if (opts.onRemove) {
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'layout-box-remove';
+        removeBtn.innerHTML = '&times;';
+        removeBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+        removeBtn.addEventListener('click', () => opts.onRemove!());
+        el.appendChild(removeBtn);
+    }
+
+    const handle = document.createElement('span');
+    handle.className = 'layout-box-resize';
+    el.appendChild(handle);
+
+    let current = opts.box;
+    attachDragResize(el, handle, opts.canvas, () => current, (b) => { current = b; layoutUserModified = true; opts.onChange(b); });
+    return el;
+}
+
+function renderLayoutCanvas(canvas: HTMLElement, imageUrls: string[], mainTextHtml: string | null) {
+    canvas.innerHTML = '';
+    const total = (mainTextHtml !== null ? 1 : 0) + imageUrls.length + layoutExtraTexts.length;
+    if (total === 0) return;
+
+    let i = 0;
+    if (mainTextHtml !== null) {
+        // Not yet dragged by the user: recompute the default every render so it keeps
+        // making room as images/zones are added, instead of freezing at its first size.
+        const box = layoutBoxes.text || defaultLayoutBox(i, total);
+        canvas.appendChild(createLayoutBoxEl({
+            label: 'Texte', box, canvas,
+            onChange: b => { layoutBoxes.text = b; },
+            editableContent: { html: mainTextHtml, onInput: html => syncMainTextFromCanvas(html) }
+        }));
+        i++;
+    }
+
+    layoutBoxes.images.length = imageUrls.length;
+    imageUrls.forEach((url, idx) => {
+        const box = layoutBoxes.images[idx] || defaultLayoutBox(i + idx, total);
+        canvas.appendChild(createLayoutBoxEl({
+            label: `Image ${idx + 1}`, box, canvas, backgroundImage: url,
+            onChange: b => { layoutBoxes.images[idx] = b; }
+        }));
+    });
+    i += imageUrls.length;
+
+    layoutExtraTexts.forEach((zone, idx) => {
+        canvas.appendChild(createLayoutBoxEl({
+            label: `Zone ${idx + 1}`, box: zone, canvas,
+            onChange: b => { Object.assign(layoutExtraTexts[idx], b); },
+            editableContent: {
+                html: zone.content,
+                onInput: html => { layoutExtraTexts[idx].content = html; layoutUserModified = true; }
+            },
+            onRemove: () => {
+                layoutExtraTexts.splice(idx, 1);
+                layoutUserModified = true;
+                refreshLayoutCanvasFromContainer();
+            }
+        }));
+    });
+}
+
+// Writes a canvas edit of the main text back into the real rich-text field
+// (source of truth for item.text), so the two stay in sync either direction.
+function syncMainTextFromCanvas(html: string) {
+    if (!currentFormContainer) return;
+    const editor = currentFormContainer.querySelector<HTMLElement>('.rich-editor-content[data-for="text"]');
+    const textarea = currentFormContainer.querySelector<HTMLTextAreaElement>('#text');
+    if (editor) editor.innerHTML = html;
+    if (textarea) textarea.value = html;
+}
+
+function refreshLayoutCanvasFromContainer() {
+    if (currentFormContainer) refreshLayoutCanvas(currentFormCategory, currentFormContainer);
+}
+
+// Recomputes the preview images (newly-picked files, or existing kept images
+// when editing) and re-renders the canvas boxes against them.
+function refreshLayoutCanvas(category: string, container: HTMLElement) {
+    if (!LAYOUT_CATEGORIES.has(category)) return;
+    const canvas = container.querySelector<HTMLElement>('#layout-canvas');
+    if (!canvas) return;
+
+    const fileInput = container.querySelector<HTMLInputElement>('#images');
+    let urls: string[];
+    if (fileInput && fileInput.files && fileInput.files.length > 0) {
+        layoutImageBlobUrls.forEach(u => URL.revokeObjectURL(u));
+        layoutImageBlobUrls = Array.from(fileInput.files).map(f => URL.createObjectURL(f));
+        urls = layoutImageBlobUrls;
+    } else {
+        urls = keptImages['images'] || [];
+    }
+
+    const editor = container.querySelector<HTMLElement>('.rich-editor-content[data-for="text"]');
+    renderLayoutCanvas(canvas, urls, editor ? editor.innerHTML : null);
+}
+
+function initLayoutDesigner(category: string, container: HTMLElement) {
+    currentFormCategory = category;
+    currentFormContainer = container;
+    layoutBoxes = { text: null, images: [] };
+    layoutExtraTexts = [];
+    layoutImageBlobUrls.forEach(u => URL.revokeObjectURL(u));
+    layoutImageBlobUrls = [];
+    layoutUserModified = false;
+
+    if (!LAYOUT_CATEGORIES.has(category)) return;
+
+    // The plain "Message" field still exists in the DOM (it's what actually gets
+    // saved), but the canvas below is now the only visible way to write and place it.
+    const textFieldGroup = container.querySelector<HTMLElement>('.form-group[data-field="text"]');
+    if (textFieldGroup) textFieldGroup.style.display = 'none';
+
+    const designer = document.createElement('div');
+    designer.className = 'form-group layout-designer';
+    designer.innerHTML = `
+        <label>Message</label>
+        <p class="layout-designer-hint">Écrivez et mettez en forme le texte directement dans sa case ci-dessous, ajoutez des images, puis faites glisser chaque élément où vous voulez qu'il apparaisse. Tirez le coin en bas à droite pour redimensionner.</p>
+        <div class="rich-editor-toolbar layout-designer-toolbar">
+            <button type="button" class="rich-editor-btn" data-cmd="bold" title="Gras"><b>B</b></button>
+            <button type="button" class="rich-editor-btn" data-cmd="italic" title="Italique"><i>I</i></button>
+            <button type="button" class="rich-editor-btn" data-cmd="underline" title="Souligné"><u>U</u></button>
+            <button type="button" class="rich-editor-btn" data-cmd="insertUnorderedList" title="Liste à puces">&#8226; Liste</button>
+            <button type="button" class="rich-editor-btn" data-cmd="insertOrderedList" title="Liste numérotée">1. Liste</button>
+        </div>
+        <div class="layout-canvas" id="layout-canvas"></div>
+        <div class="layout-designer-actions">
+            <button type="button" id="layout-add-text-btn" class="btn-secondary">+ Zone de texte</button>
+            <button type="button" id="layout-reset-btn" class="btn-secondary">Réinitialiser le design</button>
+        </div>
+    `;
+    // Right below the category picker, above Signature/Images/etc.
+    container.prepend(designer);
+
+    const imagesInput = container.querySelector<HTMLInputElement>('#images');
+    if (imagesInput) {
+        imagesInput.addEventListener('change', () => refreshLayoutCanvas(category, container));
+    }
+    // Formatting applies to whichever canvas text box the user is currently
+    // editing (main message or an extra zone) — mousedown+preventDefault keeps
+    // that box focused instead of the toolbar button stealing it.
+    designer.querySelectorAll<HTMLButtonElement>('.layout-designer-toolbar .rich-editor-btn').forEach(btn => {
+        btn.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            const active = document.activeElement as HTMLElement | null;
+            if (!active || !active.classList.contains('layout-box-editable')) return;
+            document.execCommand(btn.dataset.cmd!, false);
+            active.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+    });
+    designer.querySelector<HTMLButtonElement>('#layout-add-text-btn')!.addEventListener('click', () => {
+        layoutExtraTexts.push({ x: 10, y: 10, w: 40, h: 20, content: 'Nouveau texte' });
+        layoutUserModified = true;
+        refreshLayoutCanvas(category, container);
+    });
+    designer.querySelector<HTMLButtonElement>('#layout-reset-btn')!.addEventListener('click', () => {
+        layoutBoxes = { text: null, images: [] };
+        layoutExtraTexts = [];
+        layoutUserModified = false;
+        refreshLayoutCanvas(category, container);
+    });
+
+    refreshLayoutCanvas(category, container);
+}
+
 function renderFormFields(category: string, container: HTMLElement) {
     let fields: any[] = [];
 
@@ -1253,17 +1592,13 @@ function renderFormFields(category: string, container: HTMLElement) {
         case 'chiefMessages':
             fields = [
                 { name: 'text', label: 'Message', type: 'textarea' },
-                { name: 'author', label: 'Signature / Auteur (optionnel)', type: 'text' },
-                { name: 'images', label: 'Images (Optionnel)', type: 'file', multiple: true },
-                { name: 'displayAuthor', label: 'Afficher l\'auteur', type: 'checkbox', value: false }
+                { name: 'images', label: 'Images (Optionnel)', type: 'file', multiple: true }
             ];
             break;
         case 'amicalistMessages':
             fields = [
                 { name: 'text', label: 'Message', type: 'textarea' },
-                { name: 'author', label: 'Signature / Auteur (optionnel)', type: 'text' },
-                { name: 'images', label: 'Images (Optionnel)', type: 'file', multiple: true },
-                { name: 'displayAuthor', label: 'Afficher l\'auteur', type: 'checkbox', value: false }
+                { name: 'images', label: 'Images (Optionnel)', type: 'file', multiple: true }
             ];
             break;
         case 'recruits':
@@ -1290,15 +1625,13 @@ function renderFormFields(category: string, container: HTMLElement) {
         case 'sdmisNews':
             fields = [
                 { name: 'text', label: 'Description', type: 'textarea' },
-                { name: 'author', label: 'Signature / Auteur (optionnel)', type: 'text' },
-                { name: 'images', label: 'Images (Optionnel)', type: 'file', multiple: true },
-                { name: 'displayAuthor', label: 'Afficher l\'auteur', type: 'checkbox', value: false }
+                { name: 'images', label: 'Images (Optionnel)', type: 'file', multiple: true }
             ];
             break;
     }
 
     const html = fields.map(field => `
-        <div class="form-group">
+        <div class="form-group" data-field="${field.name}">
             <label for="${field.name}">${field.label}</label>
             ${field.type === 'textarea'
             ? `<div class="rich-editor-toolbar">
@@ -1338,6 +1671,8 @@ function renderFormFields(category: string, container: HTMLElement) {
             });
         });
     });
+
+    initLayoutDesigner(category, container);
 }
 
 function renderExistingItems(category: string, items: any[], container: HTMLElement) {
@@ -1394,7 +1729,7 @@ function renderExistingItems(category: string, items: any[], container: HTMLElem
             if (modalTitle) modalTitle.textContent = 'Modifier un élément';
             if (saveBtn) saveBtn.textContent = 'Mettre à jour';
             resetFormFields(container);
-            populateFormFields(item, container);
+            populateFormFields(item, container, category);
             container.scrollIntoView({ behavior: 'smooth' });
         });
 
@@ -1437,9 +1772,18 @@ function resetFormFields(container: HTMLElement) {
 
     container.querySelectorAll<HTMLElement>('.image-thumbnails-preview').forEach(p => { p.innerHTML = ''; });
     container.querySelectorAll<HTMLInputElement>('input[type="file"]').forEach(input => { input.value = ''; });
+
+    layoutBoxes = { text: null, images: [] };
+    layoutExtraTexts = [];
+    layoutUserModified = false;
+    const canvas = container.querySelector<HTMLElement>('#layout-canvas');
+    if (canvas) canvas.innerHTML = '';
 }
 
-function populateFormFields(item: any, container: HTMLElement) {
+function populateFormFields(item: any, container: HTMLElement, category: string) {
+    currentFormCategory = category;
+    currentFormContainer = container;
+
     // Plain inputs
     container.querySelectorAll<HTMLInputElement>('input:not([type="file"])').forEach(input => {
         const val = item[input.name];
@@ -1471,6 +1815,14 @@ function populateFormFields(item: any, container: HTMLElement) {
         keptImages[fieldName] = [...paths];
         renderImageThumbnails(preview, fieldName);
     });
+
+    // Custom design, if this item was saved with one (see initLayoutDesigner).
+    if (item.layout) {
+        layoutBoxes = { text: item.layout.text || null, images: item.layout.images ? [...item.layout.images] : [] };
+        layoutExtraTexts = item.layout.extraTexts ? item.layout.extraTexts.map((z: TextZone) => ({ ...z })) : [];
+        layoutUserModified = true;
+    }
+    refreshLayoutCanvas(category, container);
 }
 
 function renderImageThumbnails(container: HTMLElement, fieldName: string) {
@@ -1491,6 +1843,7 @@ function renderImageThumbnails(container: HTMLElement, fieldName: string) {
         removeBtn.addEventListener('click', () => {
             keptImages[fieldName] = keptImages[fieldName].filter(p => p !== src);
             wrapper.remove();
+            if (fieldName === 'images' && currentFormContainer) refreshLayoutCanvas(currentFormCategory, currentFormContainer);
         });
 
         wrapper.appendChild(img);

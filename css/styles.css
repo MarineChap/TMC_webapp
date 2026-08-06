@@ -572,6 +572,38 @@ section h2::after {
     flex: 1 1 0;
 }
 
+/* ---------- 5 · FREEFORM (custom drag-and-drop design from the editor) ---------- */
+/* Each box carries its own left/top/width/height as an inline style (percentages
+   matching the editor's canvas), so this just switches the container/children
+   from flex flow to absolute positioning within it. */
+.carousel-slide-content.layout-freeform {
+    position: relative;
+    display: block;
+    padding: 0;
+}
+
+.layout-freeform .freeform-box {
+    position: absolute;
+    max-width: none;
+    max-height: none;
+}
+
+.layout-freeform .slide-media.freeform-box {
+    overflow: hidden;
+}
+
+.layout-freeform .slide-media.freeform-box .slide-img {
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+}
+
+.layout-freeform .slide-text.freeform-box {
+    padding: 0.5vh 1vw;
+    justify-content: center;
+}
+
 /* ---- Indicators ---- */
 .carousel-indicators {
     position: absolute;
@@ -1181,6 +1213,10 @@ section h2::after {
     margin-bottom: 1vh;
 }
 
+.inventory-alert-bag-icon {
+    margin-right: 0.5em;
+}
+
 .inventory-alert-item + .inventory-alert-item {
     margin-top: 0.4em;
     padding-top: 0.4em;
@@ -1345,6 +1381,167 @@ section h2::after {
 
 .thumb-remove:hover {
     background: #b0261c;
+}
+
+/* Drag-and-drop slide designer (edit modal) */
+.layout-designer-hint {
+    margin: 4px 0 8px;
+    font-size: 12.5px;
+    color: #666;
+}
+
+.layout-canvas {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: #1c1c1c repeating-linear-gradient(0deg, transparent 0, transparent calc(10% - 1px), rgba(255,255,255,0.06) 10%),
+                repeating-linear-gradient(90deg, transparent 0, transparent calc(10% - 1px), rgba(255,255,255,0.06) 10%);
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+.layout-box {
+    position: absolute;
+    box-sizing: border-box;
+    background-color: rgba(158, 27, 27, 0.25);
+    background-size: cover;
+    background-position: center;
+    border: 2px solid var(--primary-red, #9e1b1b);
+    border-radius: 4px;
+    cursor: move;
+    touch-action: none;
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-start;
+}
+
+.layout-box-label {
+    background: rgba(0, 0, 0, 0.65);
+    color: #fff;
+    font-size: 11px;
+    padding: 2px 6px;
+    border-radius: 0 0 4px 0;
+    pointer-events: none;
+    user-select: none;
+}
+
+.layout-box-resize {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 14px;
+    height: 14px;
+    background: var(--primary-red, #9e1b1b);
+    border: 2px solid #fff;
+    border-radius: 50%;
+    cursor: nwse-resize;
+    touch-action: none;
+}
+
+.layout-box-text {
+    flex-direction: column;
+    align-items: stretch;
+    cursor: default;
+}
+
+.layout-box-draghandle {
+    flex: 0 0 auto;
+    height: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.55);
+    color: #fff;
+    font-size: 9px;
+    letter-spacing: 2px;
+    cursor: move;
+    border-radius: 2px 2px 0 0;
+    user-select: none;
+    touch-action: none;
+}
+
+/* Finger-sized grab targets on phones/tablets — bumped via (pointer: coarse)
+   rather than unconditionally, so the mouse/desktop UI stays compact. */
+@media (pointer: coarse) {
+    .layout-box-resize {
+        width: 28px;
+        height: 28px;
+        right: -8px;
+        bottom: -8px;
+    }
+
+    .layout-box-draghandle {
+        height: 26px;
+        font-size: 13px;
+        letter-spacing: 3px;
+    }
+
+    .layout-box-remove {
+        width: 26px;
+        height: 26px;
+        top: -13px;
+        right: -13px;
+        font-size: 15px;
+    }
+}
+
+.layout-box-editable {
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 0;
+    padding: 6px 8px;
+    overflow: auto;
+    outline: none;
+    cursor: text;
+    color: #fff;
+    font-size: 13px;
+    line-height: 1.4;
+    background: rgba(0, 0, 0, 0.25);
+}
+
+.layout-box-remove {
+    position: absolute;
+    top: -8px;
+    right: -8px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #d93025;
+    color: #fff;
+    border: 2px solid #fff;
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+}
+
+.layout-box-remove:hover {
+    background: #b0261c;
+}
+
+.layout-designer-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.btn-secondary {
+    margin-top: 8px;
+    padding: 6px 12px;
+    border: 1px solid #bbb;
+    background: #f0f0f0;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 13px;
+    color: #333;
+}
+
+.btn-secondary:hover {
+    background: #e0e0e0;
 }
 
 /* Rich Text Editor */
