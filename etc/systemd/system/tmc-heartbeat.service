@@ -1,0 +1,8 @@
+[Unit]
+Description=Heartbeat healthchecks.io pour tmc-app (surveillance panne)
+
+[Service]
+Type=oneshot
+User=marine
+WorkingDirectory=/home/marine/Documents/TMC_webapp
+ExecStart=/home/marine/Documents/TMC_webapp/scripts/heartbeat.sh

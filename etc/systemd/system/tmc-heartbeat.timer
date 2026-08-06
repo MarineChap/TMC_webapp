@@ -1,0 +1,10 @@
+[Unit]
+Description=Envoie un heartbeat healthchecks.io toutes les 5 minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=5min
+Unit=tmc-heartbeat.service
+
+[Install]
+WantedBy=timers.target
