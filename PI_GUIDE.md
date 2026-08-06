@@ -72,6 +72,22 @@ grand nombre d'écritures répétées. L'application intègre plusieurs protecti
 - **Polling client réduit** : l'auto-reload de l'écran passe de 2s à 5s entre chaque requête
   `/api/last-modified`, ce qui réduit d'environ 60% les lectures disque côté serveur pour
   chaque écran connecté.
+- **Journal systemd en RAM (`Storage=volatile`)** : `tmc-app.service` redirige stdout/stderr
+  vers `syslog` (donc journald), et l'appli fait un `console.log`/`console.error` à chaque
+  action (login, save/update/delete, cleanup...). Par défaut journald persiste ça sur la
+  carte SD en continu, en plus des écritures dans `data/logs.ndjson` — un canal d'écriture
+  totalement indépendant des optimisations ci-dessus. Le fichier
+  `etc/systemd/journald.conf.d/tmc-volatile.conf` du dépôt force le journal en RAM
+  (`tmpfs`, perdu au redémarrage, mais consultable en direct via `journalctl -u tmc-app -f`
+  pendant que le service tourne) :
+  ```bash
+  sudo mkdir -p /etc/systemd/journald.conf.d
+  sudo cp etc/systemd/journald.conf.d/tmc-volatile.conf /etc/systemd/journald.conf.d/
+  sudo systemctl restart systemd-journald
+  ```
+  ⚠️ Ceci s'applique à **tout** le journal système (pas seulement tmc-app) : acceptable sur
+  une Pi dédiée à cette appli, à évaluer si la Pi héberge d'autres services dont vous voulez
+  garder les logs persistants après reboot.
 
 Recommandations complémentaires côté matériel, surtout sur Pi 3 :
 - Utilisez une carte SD de qualité (A1/A2, endurance élevée) plutôt qu'une carte d'entrée de
@@ -176,6 +192,14 @@ En production, n'utilisez pas `npm run dev` ou `tsx`. Utilisez Node directement 
 
   # Pour voir le statut : sudo systemctl status tmc-app
   # Pour voir les logs : journalctl -u tmc-app -f
+  ```
+
+  Pensez aussi à installer le journal en RAM (§0.5) pour éviter que systemd n'écrive en
+  continu sur la carte SD :
+  ```bash
+  sudo mkdir -p /etc/systemd/journald.conf.d
+  sudo cp etc/systemd/journald.conf.d/tmc-volatile.conf /etc/systemd/journald.conf.d/
+  sudo systemctl restart systemd-journald
   ```
 
 ## 5. Docker (Optionnel)
