@@ -8,6 +8,7 @@ let trafficMapInstance: any = null;
 let trafficMarkersLayer: any = null;
 let trafficIncidentControl: any = null;
 let trafficIncidents: any[] = [];
+let currentInventoryAlerts: any[] = [];
 
 interface CarouselItem {
     text?: string;
@@ -60,6 +61,26 @@ document.addEventListener('DOMContentLoaded', () => {
         fetchTrafficIncidents();
     }, 300000);
 
+    // Vérification des alertes d'inventaire toutes les minutes
+    setInterval(async () => {
+        try {
+            const invResp = await fetch(`/api/inventory-alerts?t=${new Date().getTime()}`);
+            if (invResp.ok) {
+                const newAlerts = await invResp.json();
+                // Si les alertes ont changé, on recharge tout l'affichage
+                if (JSON.stringify(newAlerts) !== JSON.stringify(currentInventoryAlerts)) {
+                    console.log('Inventory alerts changed, reloading display...');
+                    currentInventoryAlerts = newAlerts; // BUGFIX : sans cette ligne, la référence
+                                                          // restait figée sur [] et une résolution
+                                                          // totale des alertes n'était jamais détectée
+                    loadData();
+                }
+            }
+        } catch (error) {
+            // Ignorer les erreurs silencieusement
+        }
+    }, 60000);
+
     const sdmisCarousel = new SdmisNewsCarousel('sdmis-carousel');
     sdmisCarousel.init();
 
@@ -104,7 +125,21 @@ async function loadData() {
         }
         const data: DbData = await response.json();
 
-        renderMainCarousel(data);
+        let inventoryAlerts: any[] = [];
+        try {
+            const invResp = await fetch(`/api/inventory-alerts?t=${new Date().getTime()}`);
+            if (invResp.ok) {
+                inventoryAlerts = await invResp.json();
+            }
+        } catch (e) {
+            console.error('Failed to fetch inventory alerts:', e);
+        }
+        // Garde la référence globale synchronisée avec ce qui est réellement rendu,
+        // pour que la comparaison du polling (setInterval) ne compare jamais contre
+        // une valeur figée.
+        currentInventoryAlerts = inventoryAlerts;
+
+        renderMainCarousel(data, inventoryAlerts);
         fetchWeather();
         fetchWeatherAlerts();
         renderEvents(data.events);
@@ -146,7 +181,7 @@ function startAutoReload() {
     }, 30000); // Check every 30 seconds (limite les lectures disque côté serveur, important sur carte SD)
 }
 
-function renderMainCarousel(data: DbData) {
+function renderMainCarousel(data: DbData, inventoryAlerts: any[] = []) {
     const container = document.getElementById('main-carousel');
     if (!container) return;
 
@@ -161,7 +196,81 @@ function renderMainCarousel(data: DbData) {
     trafficMarkersLayer = null;
     trafficIncidentControl = null;
 
-    const slides: { title: string, content: string, type?: string, category?: string }[] = [];
+    const slides: { title: string, content: string, type?: string, category?: string, durationMs?: number }[] = [];
+
+    // Add Inventory Alerts — one slide per vehicle, items sub-grouped by bag/location
+    if (inventoryAlerts && inventoryAlerts.length > 0) {
+        const MAX_BAGS_PER_SLIDE = 9; // 3x3 grid
+        const BASE_ALERT_DURATION = 5000;
+
+        const byVehicle = new Map<string, any[]>();
+        inventoryAlerts.forEach(alert => {
+            const vehicle = alert.vehicle_id || 'Inconnu';
+            if (!byVehicle.has(vehicle)) byVehicle.set(vehicle, []);
+            byVehicle.get(vehicle)!.push(alert);
+        });
+
+        byVehicle.forEach((vehicleAlerts, vehicleName) => {
+            // Sub-group by bag/location, preserving first-seen order
+            const byBag = new Map<string, any[]>();
+            vehicleAlerts.forEach(alert => {
+                const bag = alert.location_name || 'Autre';
+                if (!byBag.has(bag)) byBag.set(bag, []);
+                byBag.get(bag)!.push(alert);
+            });
+
+            // Chunk bag groups into slides of up to 9 bags each (3x3 grid)
+            const pages: [string, any[]][][] = [];
+            let currentPage: [string, any[]][] = [];
+            byBag.forEach((items, bag) => {
+                if (currentPage.length >= MAX_BAGS_PER_SLIDE) {
+                    pages.push(currentPage);
+                    currentPage = [];
+                }
+                currentPage.push([bag, items]);
+            });
+            if (currentPage.length > 0) pages.push(currentPage);
+
+            pages.forEach((page, pageIndex) => {
+                const itemCount = page.reduce((sum, [, items]) => sum + items.length, 0);
+                const pageSuffix = pages.length > 1 ? ` (${pageIndex + 1}/${pages.length})` : '';
+                const totalCount = vehicleAlerts.length;
+
+                const bagsHtml = page.map(([bag, items]) => `
+                    <div class="inventory-alert-bag-card">
+                        <h4 class="inventory-alert-bag-name">🎒 ${bag}</h4>
+                        ${items.map(alert => `
+                            <div class="inventory-alert-item">
+                                <div class="inventory-alert-item-row">
+                                    <span class="inventory-alert-item-name">⚠️ ${alert.item_name || ''}</span>
+                                    <span class="inventory-alert-item-problem">${alert.alert_type || ''}</span>
+                                </div>
+                                ${alert.comment ? `<div class="inventory-alert-item-comment">💬 ${alert.comment}</div>` : ''}
+                            </div>
+                        `).join('')}
+                    </div>
+                `).join('');
+
+                slides.push({
+                    title: "Alerte Matériel",
+                    content: `
+                        <div class="carousel-slide-content inventory-alert-slide">
+                            <div class="inventory-alert-vehicle-header">
+                                <span class="inventory-alert-vehicle-name">🚨 ${vehicleName}${pageSuffix}</span>
+                                <span class="inventory-alert-count-badge">${totalCount} anomalie${totalCount > 1 ? 's' : ''}</span>
+                            </div>
+                            <div class="inventory-alert-bags">
+                                ${bagsHtml}
+                            </div>
+                        </div>
+                    `,
+                    type: 'inventory-alert',
+                    category: 'alerteInventaire',
+                    durationMs: BASE_ALERT_DURATION + itemCount * 1200
+                });
+            });
+        });
+    }
 
     // Add Chief Messages
     data.chiefMessages.forEach(msg => {
@@ -263,6 +372,7 @@ function renderMainCarousel(data: DbData) {
         slide.className = `carousel-slide ${index === 0 ? 'active' : ''}`;
         if (slideData.type) slide.dataset.slideType = slideData.type;
         if (slideData.category) slide.dataset.category = slideData.category;
+        if (slideData.durationMs) slide.dataset.duration = String(slideData.durationMs);
         slide.innerHTML = `
             <h2 class="carousel-section-title">${slideData.title}</h2>
             ${slideData.content}
@@ -903,6 +1013,8 @@ function initCarousel(carouselId: string) {
 
     function getSlideDuration(index: number): number {
         const slide = slides[index] as HTMLElement;
+        const customDuration = slide?.dataset?.duration ? parseInt(slide.dataset.duration, 10) : NaN;
+        if (!isNaN(customDuration)) return customDuration;
         const type = slide?.dataset?.slideType || '';
         if (type === 'traffic' || type === 'recruits' || type === 'weather') return BASE_DURATION * 2;
         if (type === 'message-image') return BASE_DURATION * 1.5;
