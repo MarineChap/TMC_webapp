@@ -196,54 +196,78 @@ function renderMainCarousel(data: DbData, inventoryAlerts: any[] = []) {
     trafficMarkersLayer = null;
     trafficIncidentControl = null;
 
-    const slides: { title: string, content: string, type?: string, category?: string }[] = [];
+    const slides: { title: string, content: string, type?: string, category?: string, durationMs?: number }[] = [];
 
-    // Add Inventory Alerts
+    // Add Inventory Alerts — one slide per vehicle, items sub-grouped by bag/location
     if (inventoryAlerts && inventoryAlerts.length > 0) {
-        // Grouper les alertes par véhicule
-        const alertsByVehicle: Record<string, any[]> = {};
+        const MAX_BAGS_PER_SLIDE = 9; // 3x3 grid
+        const BASE_ALERT_DURATION = 5000;
+
+        const byVehicle = new Map<string, any[]>();
         inventoryAlerts.forEach(alert => {
-            const vehicleName = alert.vehicle_id || 'Inconnu';
-            if (!alertsByVehicle[vehicleName]) {
-                alertsByVehicle[vehicleName] = [];
-            }
-            alertsByVehicle[vehicleName].push(alert);
+            const vehicle = alert.vehicle_id || 'Inconnu';
+            if (!byVehicle.has(vehicle)) byVehicle.set(vehicle, []);
+            byVehicle.get(vehicle)!.push(alert);
         });
 
-        // Créer une slide pour chaque véhicule contenant ses alertes
-        Object.entries(alertsByVehicle).forEach(([vehicleName, alerts]) => {
-            let alertsHtml = '';
-            
-            alerts.forEach(alert => {
-                const locationName = alert.location_name || '';
-                const itemName = alert.item_name || '';
-                const alertType = alert.alert_type || '';
-                const comment = alert.comment || '';
-
-                alertsHtml += `
-                    <div style="background-color: rgba(255, 255, 255, 0.7); border-left: 6px solid #c0392b; padding: 16px; margin-bottom: 16px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); font-size: 1.25rem; line-height: 1.6; color: #2c3e50; text-align: left;">
-                        <div style="font-weight: 700; font-size: 1.4rem; margin-bottom: 10px; color: #c0392b;"><i class="fa-solid fa-triangle-exclamation" style="margin-right: 8px;"></i>${itemName}</div>
-                        <div><strong>Emplacement :</strong> ${locationName}</div>
-                        <div><strong>Problème :</strong> <span>${alertType}</span></div>
-                        ${comment ? `<div style="margin-top: 12px; font-style: italic; color: #555; background: rgba(0,0,0,0.03); padding: 8px; border-radius: 4px;">💬 ${comment}</div>` : ''}
-                    </div>
-                `;
+        byVehicle.forEach((vehicleAlerts, vehicleName) => {
+            // Sub-group by bag/location, preserving first-seen order
+            const byBag = new Map<string, any[]>();
+            vehicleAlerts.forEach(alert => {
+                const bag = alert.location_name || 'Autre';
+                if (!byBag.has(bag)) byBag.set(bag, []);
+                byBag.get(bag)!.push(alert);
             });
 
-            // Ne pas utiliser renderStandardSlide pour éviter que fitSlideText ne grossisse le texte
-            const customContent = `
-                <div class="carousel-slide-content auto-scroll-yoyo" style="display: block; padding: 30px; overflow-y: hidden; height: 100%;">
-                    <div style="width: 100%; max-width: 900px; margin: 0 auto;">
-                        ${alertsHtml}
-                    </div>
-                </div>
-            `;
+            // Chunk bag groups into slides of up to 9 bags each (3x3 grid)
+            const pages: [string, any[]][][] = [];
+            let currentPage: [string, any[]][] = [];
+            byBag.forEach((items, bag) => {
+                if (currentPage.length >= MAX_BAGS_PER_SLIDE) {
+                    pages.push(currentPage);
+                    currentPage = [];
+                }
+                currentPage.push([bag, items]);
+            });
+            if (currentPage.length > 0) pages.push(currentPage);
 
-            slides.push({
-                title: `Alertes Matériel - ${vehicleName}`,
-                content: customContent,
-                type: 'message',
-                category: 'alerteInventaire'
+            pages.forEach((page, pageIndex) => {
+                const itemCount = page.reduce((sum, [, items]) => sum + items.length, 0);
+                const pageSuffix = pages.length > 1 ? ` (${pageIndex + 1}/${pages.length})` : '';
+                const totalCount = vehicleAlerts.length;
+
+                const bagsHtml = page.map(([bag, items]) => `
+                    <div class="inventory-alert-bag-card">
+                        <h4 class="inventory-alert-bag-name">${bag}</h4>
+                        ${items.map(alert => `
+                            <div class="inventory-alert-item">
+                                <div class="inventory-alert-item-row">
+                                    <span class="inventory-alert-item-name">${alert.item_name || ''}</span>
+                                    <span class="inventory-alert-item-problem">${alert.alert_type || ''}</span>
+                                </div>
+                                ${alert.comment ? `<div class="inventory-alert-item-comment">💬 ${alert.comment}</div>` : ''}
+                            </div>
+                        `).join('')}
+                    </div>
+                `).join('');
+
+                slides.push({
+                    title: "Alerte Matériel",
+                    content: `
+                        <div class="carousel-slide-content inventory-alert-slide">
+                            <div class="inventory-alert-vehicle-header">
+                                <span class="inventory-alert-vehicle-name">🚨 ${vehicleName}${pageSuffix}</span>
+                                <span class="inventory-alert-count-badge">${totalCount} anomalie${totalCount > 1 ? 's' : ''}</span>
+                            </div>
+                            <div class="inventory-alert-bags">
+                                ${bagsHtml}
+                            </div>
+                        </div>
+                    `,
+                    type: 'inventory-alert',
+                    category: 'alerteInventaire',
+                    durationMs: BASE_ALERT_DURATION + itemCount * 1200
+                });
             });
         });
     }
@@ -348,6 +372,7 @@ function renderMainCarousel(data: DbData, inventoryAlerts: any[] = []) {
         slide.className = `carousel-slide ${index === 0 ? 'active' : ''}`;
         if (slideData.type) slide.dataset.slideType = slideData.type;
         if (slideData.category) slide.dataset.category = slideData.category;
+        if (slideData.durationMs) slide.dataset.duration = String(slideData.durationMs);
         slide.innerHTML = `
             <h2 class="carousel-section-title">${slideData.title}</h2>
             ${slideData.content}
@@ -723,50 +748,6 @@ function fitActiveMainSlide(): void {
     if (active) requestAnimationFrame(() => fitSlideText(active));
 }
 
-let currentYoyoScrollReq: number | null = null;
-function startYoyoScroll(element: HTMLElement) {
-    if (currentYoyoScrollReq) {
-        cancelAnimationFrame(currentYoyoScrollReq);
-        currentYoyoScrollReq = null;
-    }
-    
-    if (!element || element.scrollHeight <= element.clientHeight) {
-        if (element) element.scrollTop = 0;
-        return;
-    }
-    
-    element.scrollTop = 0;
-    const maxScroll = element.scrollHeight - element.clientHeight;
-    
-    const scrollSpeed = 50; 
-    const duration = (maxScroll / scrollSpeed) * 1000;
-    const delay = 2000;
-    
-    let startTime: number | null = null;
-    
-    function step(timestamp: number) {
-        if (!startTime) startTime = timestamp;
-        const elapsed = timestamp - startTime;
-        
-        if (elapsed < delay) {
-            element.scrollTop = 0;
-        } else if (elapsed < delay + duration) {
-            const progress = (elapsed - delay) / duration;
-            element.scrollTop = maxScroll * progress;
-        } else if (elapsed < delay * 2 + duration) {
-            element.scrollTop = maxScroll;
-        } else if (elapsed < delay * 2 + duration * 2) {
-            const progress = (elapsed - (delay * 2 + duration)) / duration;
-            element.scrollTop = maxScroll * (1 - progress);
-        } else {
-            startTime = timestamp; // loop
-        }
-        currentYoyoScrollReq = requestAnimationFrame(step);
-    }
-    
-    currentYoyoScrollReq = requestAnimationFrame(step);
-}
-
 let fitListenersBound = false;
 function bindFitListeners(): void {
     if (fitListenersBound) return;
@@ -1024,32 +1005,17 @@ function initCarousel(carouselId: string) {
         }
 
         // Auto-fit text of the newly active slide once layout settles.
-        const activeSlide = slides[index] as HTMLElement;
-        
-        // Stop any previous scroll
-        if (currentYoyoScrollReq) {
-            cancelAnimationFrame(currentYoyoScrollReq);
-            currentYoyoScrollReq = null;
-        }
-
-        if (activeSlide) requestAnimationFrame(() => {
-            fitSlideText(activeSlide);
-            
-            const scrollContainer = activeSlide.querySelector('.auto-scroll-yoyo') as HTMLElement;
-            if (scrollContainer) {
-                startYoyoScroll(scrollContainer);
-            }
-        });
+        const activeSlide = slides[index];
+        if (activeSlide) requestAnimationFrame(() => fitSlideText(activeSlide));
     }
 
     const BASE_DURATION = 5000;
 
     function getSlideDuration(index: number): number {
         const slide = slides[index] as HTMLElement;
+        const customDuration = slide?.dataset?.duration ? parseInt(slide.dataset.duration, 10) : NaN;
+        if (!isNaN(customDuration)) return customDuration;
         const type = slide?.dataset?.slideType || '';
-        const category = slide?.dataset?.category || '';
-        
-        if (category === 'alerteInventaire') return BASE_DURATION * 3; // Give more time for scrolling
         if (type === 'traffic' || type === 'recruits' || type === 'weather') return BASE_DURATION * 2;
         if (type === 'message-image') return BASE_DURATION * 1.5;
         return BASE_DURATION;

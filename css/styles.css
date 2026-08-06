@@ -1098,6 +1098,123 @@ section h2::after {
     opacity: 0.85;
 }
 
+/* Inventory Alert Slide - grouped by vehicle, sub-grouped by bag/location */
+.inventory-alert-slide {
+    padding: 1vh 3vw;
+    gap: 1.4vh;
+}
+
+.inventory-alert-vehicle-header {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1.2vw;
+    flex-shrink: 0;
+}
+
+.inventory-alert-vehicle-name {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: clamp(1.8rem, 2.6vw, 3.2rem);
+    color: var(--red-bright);
+}
+
+.inventory-alert-count-badge {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: clamp(0.9rem, 1.1vw, 1.3rem);
+    color: var(--text-light);
+    background: var(--primary-red);
+    padding: 0.3em 0.9em;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
+.inventory-alert-bags {
+    display: grid;
+    /* auto-fit collapses empty tracks: 1-2 bags stretch to fill the row,
+       3+ bags settle into a 3-column grid (30% floor leaves no room for a 4th). */
+    grid-template-columns: repeat(auto-fit, minmax(30%, 1fr));
+    gap: 1.2vw;
+    width: 100%;
+    flex: 1;
+    min-height: 0;
+    align-content: center;
+}
+
+@media (max-width: 900px) {
+    .inventory-alert-bags {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 560px) {
+    .inventory-alert-bags {
+        grid-template-columns: 1fr;
+    }
+}
+
+.inventory-alert-bag-card {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-left: 4px solid var(--red-bright);
+    border-radius: 12px;
+    padding: 0.8vh 1vw;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+}
+
+.inventory-alert-bag-name {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    font-family: var(--font-display);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    font-size: clamp(1.1rem, 1.4vw, 1.6rem);
+    line-height: 1.25;
+    color: var(--primary-red);
+    /* Reserve room for a 2-line name so item lists start at the same height
+       across cards, whether their own bag name wraps or not. */
+    min-height: 2.6em;
+    margin-bottom: 1vh;
+}
+
+.inventory-alert-item + .inventory-alert-item {
+    margin-top: 0.4em;
+    padding-top: 0.4em;
+    border-top: 1px solid var(--hairline);
+}
+
+.inventory-alert-item-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.8vw;
+    font-size: clamp(1rem, 1.2vw, 1.5rem);
+    line-height: 1.35;
+    padding: 0.15em 0;
+}
+
+.inventory-alert-item-name {
+    color: var(--text-dark);
+}
+
+.inventory-alert-item-problem {
+    color: var(--red-bright);
+    font-weight: 600;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.inventory-alert-item-comment {
+    font-size: clamp(0.82rem, 1vw, 1.15rem);
+    font-style: italic;
+    opacity: 0.8;
+    margin: 0.1em 0 0.3em;
+}
+
 /* Flash News - Full Width Marquee */
 .flash-news-container {
     background: linear-gradient(90deg, var(--red-deep), var(--primary-red), var(--red-deep));
