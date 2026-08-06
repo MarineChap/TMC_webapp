@@ -227,6 +227,22 @@ function getBagIcon(bagName: string): string {
     return '🎒';
 }
 
+// alert.date looks like "YYYY-MM-DD HH:MM:SS" — reformat to French DD/MM/YYYY.
+function formatAlertDate(dateStr: string): string {
+    const [datePart] = dateStr.split(' ');
+    const [y, m, d] = datePart.split('-');
+    return `${d}/${m}/${y}`;
+}
+
+// Most recent alert.date across a vehicle's alerts, used as a proxy for
+// "date of the last inventory check" (the API doesn't expose that directly).
+function getLatestAlertDate(alerts: any[]): string | null {
+    const dates: string[] = alerts.map(a => a.date).filter(Boolean);
+    if (dates.length === 0) return null;
+    const latest = dates.reduce((max, d) => (d > max ? d : max));
+    return formatAlertDate(latest);
+}
+
 function renderMainCarousel(data: DbData, inventoryAlerts: any[] = []) {
     const container = document.getElementById('main-carousel');
     if (!container) return;
@@ -257,6 +273,8 @@ function renderMainCarousel(data: DbData, inventoryAlerts: any[] = []) {
         });
 
         byVehicle.forEach((vehicleAlerts, vehicleName) => {
+            const latestDate = getLatestAlertDate(vehicleAlerts);
+
             // Sub-group by bag/location, preserving first-seen order
             const byBag = new Map<string, any[]>();
             vehicleAlerts.forEach(alert => {
@@ -305,6 +323,7 @@ function renderMainCarousel(data: DbData, inventoryAlerts: any[] = []) {
                                 <span class="inventory-alert-vehicle-name">🚨 ${vehicleName}${pageSuffix}</span>
                                 <span class="inventory-alert-count-badge">${totalCount} anomalie${totalCount > 1 ? 's' : ''}</span>
                             </div>
+                            ${latestDate ? `<div class="inventory-alert-date">Dernier inventaire : ${latestDate}</div>` : ''}
                             <div class="inventory-alert-bags">
                                 ${bagsHtml}
                             </div>

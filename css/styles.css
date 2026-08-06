@@ -1144,6 +1144,15 @@ section h2::after {
     flex-shrink: 0;
 }
 
+.inventory-alert-date {
+    text-align: center;
+    font-size: clamp(0.78rem, 0.9vw, 1rem);
+    color: var(--text-dark);
+    opacity: 0.6;
+    flex-shrink: 0;
+    margin-top: -0.6vh;
+}
+
 .inventory-alert-vehicle-name {
     font-family: var(--font-display);
     font-weight: 700;
