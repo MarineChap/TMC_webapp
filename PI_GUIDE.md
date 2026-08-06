@@ -126,6 +126,31 @@ Accès : `https://raspberrypi.local:8443` (ou `https://<IP de la Pi>:8443`).
 Le certificat est valide 10 ans ; à régénérer si l'IP de la Pi change (adresse en dur dans le
 `subjectAltName`) — ou passez en DHCP réservation/IP fixe côté routeur pour éviter le souci.
 
+### Port 443 (sans avoir à taper le port) — optionnel, Pi uniquement
+
+Pour accéder simplement à `https://raspberrypi.local` sans `:8443`, il faut le vrai port HTTPS
+par défaut (443). Les ports <1024 sont réservés à root sous Linux ; plutôt que de faire tourner
+toute l'appli en root, on accorde uniquement au binaire `node` le droit de les utiliser :
+
+```bash
+sudo setcap "cap_net_bind_service=+ep" $(readlink -f $(which node))
+```
+
+⚠️ Cette capacité est attachée au **fichier binaire** `node` : si vous mettez à jour Node.js
+(nouvelle version via NodeSource), il faudra la réappliquer sur le nouveau binaire.
+
+Puis, dans `.env` sur la Pi (jamais versionné) :
+```
+HTTPS_PORT=443
+```
+
+```bash
+sudo systemctl restart tmc-app
+```
+
+Sans cette étape, `HTTPS_PORT` reste à sa valeur par défaut (8443) — pas besoin de `setcap` ni
+de droits particuliers.
+
 ## 1. Installation des prérequis (Node.js, npm, et Vite)
 
 Sur une Raspberry Pi 4 (sous Raspberry Pi OS/Debian), il est recommandé d'installer une version récente de Node.js (v20+) via le dépôt NodeSource. La version par défaut d'apt est souvent trop ancienne. `npm` est installé automatiquement avec Node.js.
