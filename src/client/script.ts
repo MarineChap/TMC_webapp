@@ -109,7 +109,10 @@ async function displayServerIP() {
             const data = await response.json();
             const footerText = document.getElementById('footer-text');
             if (footerText) {
-                footerText.innerHTML += ` | Connectez-vous : <strong>http://${data.ip}:${data.port}</strong>`;
+                const isDefaultPort = (data.protocol === 'https' && data.port === 443) ||
+                                       (data.protocol === 'http' && data.port === 80);
+                const portSuffix = isDefaultPort ? '' : `:${data.port}`;
+                footerText.innerHTML += ` | Connectez-vous : <strong>${data.protocol}://${data.ip}${portSuffix}</strong>`;
             }
         }
     } catch (error) {

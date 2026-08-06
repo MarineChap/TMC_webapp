@@ -589,7 +589,12 @@ app.get('/api/ip', (req, res) => {
             }
         }
     }
-    res.json({ ip: ipAddr, port: PORT });
+    // Reflète le protocole/port réellement utilisés par CETTE requête (HTTP ou
+    // HTTPS, selon le listener qui l'a reçue) plutôt que de supposer HTTP.
+    // req.socket.localPort donne le port du listener qui a accepté la connexion.
+    const protocol = req.secure ? 'https' : 'http';
+    const port = req.socket.localPort;
+    res.json({ ip: ipAddr, protocol, port });
 });
 
 // 1. Servez d'abord les fichiers statiques du build de Vite
