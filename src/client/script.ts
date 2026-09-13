@@ -197,7 +197,31 @@ function renderMainCarousel(data: DbData, inventoryAlerts: any[] = []) {
     trafficIncidentControl = null;
 
     const slides: { title: string, content: string, type?: string, category?: string, durationMs?: number }[] = [];
-
+	
+	// NOUVEAU : Séparer les alertes classiques des alertes de désinfection
+    const hardwareAlerts: any[] = [];
+    const desinfectionAlerts: any[] = [];
+    if (inventoryAlerts && inventoryAlerts.length > 0) {
+        inventoryAlerts.forEach(alert => {
+            if (alert.alert_type === 'Desinfection' || alert.alert_type === 'Désinfection') {
+                desinfectionAlerts.push(alert);
+            } else {
+                hardwareAlerts.push(alert);
+            }
+        });
+    }
+    // NOUVEAU : Afficher les désinfections COMME des messages encadrement
+    desinfectionAlerts.forEach(alert => {
+        slides.push({
+            title: "Rappel Protocole désinfection du VSAV", // Ou "Messages Encadrement" si tu préfères
+            content: renderStandardSlide({
+                title: alert.item_name, // Ex: "Protocole Désinfection du VSAV"
+                text: alert.item_name + "<br>" + alert.comment,    // Ex: "Equipe 2 — A prévoir à partir du 11/09/2026"
+            }),
+            type: 'message', 
+            category: 'desinfection' // Catégorie interne
+        });
+    });
     // Add Inventory Alerts — one slide per vehicle, items sub-grouped by bag/location
     if (inventoryAlerts && inventoryAlerts.length > 0) {
         const MAX_BAGS_PER_SLIDE = 9; // 3x3 grid
