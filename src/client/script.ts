@@ -93,7 +93,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Vérification des alertes d'inventaire toutes les minutes
     setInterval(async () => {
         try {
-            const invResp = await fetch(`/api/inventory-alerts?t=${new Date().getTime()}`);
+            const invResp = await fetch(`api/inventory-alerts?t=${new Date().getTime()}`);
             if (invResp.ok) {
                 const newAlerts = await invResp.json();
                 // Si les alertes ont changé, on recharge tout l'affichage
@@ -118,7 +118,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 async function checkInitialLogsRoute() {
-    if (window.location.pathname === '/logs') {
+    if (window.location.pathname.replace(/\/$/, '').endsWith('/logs')) {
         // Wait for session init
         setTimeout(() => {
             if (currentUser && isUserValidated) {
@@ -133,7 +133,7 @@ let currentFlashNews: FlashNewsItem[] = [];
 
 async function displayServerIP() {
     try {
-        const response = await fetch('/api/ip');
+        const response = await fetch('api/ip');
         if (response.ok) {
             const data = await response.json();
             const footerText = document.getElementById('footer-text');
@@ -159,7 +159,7 @@ async function loadData() {
 
         let inventoryAlerts: any[] = [];
         try {
-            const invResp = await fetch(`/api/inventory-alerts?t=${new Date().getTime()}`);
+            const invResp = await fetch(`api/inventory-alerts?t=${new Date().getTime()}`);
             if (invResp.ok) {
                 inventoryAlerts = await invResp.json();
             }
@@ -194,7 +194,7 @@ function startAutoReload() {
     console.log('Starting auto-reload polling...');
     setInterval(async () => {
         try {
-            const response = await fetch(`/api/last-modified?t=${new Date().getTime()}`);
+            const response = await fetch(`api/last-modified?t=${new Date().getTime()}`);
             if (response.ok) {
                 const data = await response.json();
                 console.log(`Server mtime: ${data.last_modified}, Client mtime: ${lastModifiedTime}`);
@@ -617,7 +617,7 @@ function addIncidentMarkersToMap(incidents: any[]) {
 
 async function fetchTrafficIncidents() {
     try {
-        const response = await fetch('/api/traffic-incidents');
+        const response = await fetch('api/traffic-incidents');
         if (!response.ok) throw new Error('Traffic incidents failed');
 
         const data = await response.json();
@@ -657,7 +657,7 @@ async function fetchWeatherAlerts() {
     if (!container) return;
 
     try {
-        const response = await fetch('/api/weather-alerts');
+        const response = await fetch('api/weather-alerts');
         if (!response.ok) throw new Error('Weather alerts failed');
         const data = await response.json();
 
@@ -1232,7 +1232,7 @@ function initEditModal() {
                     });
 
                     const token = localStorage.getItem('access_token');
-                    const uploadResponse = await fetch('/api/upload', {
+                    const uploadResponse = await fetch('api/upload', {
                         method: 'POST',
                         headers: {
                             'Authorization': `Bearer ${token}`
@@ -1313,7 +1313,7 @@ function initEditModal() {
         try {
             const token = localStorage.getItem('access_token');
             const isEdit = !!currentEditItem;
-            const url = isEdit ? '/api/update' : '/api/save';
+            const url = isEdit ? 'api/update' : 'api/save';
             const body = isEdit
                 ? { category, originalIndex: currentEditItem!.index, updatedItem: formData }
                 : { category, item: formData };
@@ -1874,7 +1874,7 @@ function renderImageThumbnails(container: HTMLElement, fieldName: string) {
 async function deleteItem(category: string, item: any) {
     try {
         const token = localStorage.getItem('access_token');
-        const response = await fetch('/api/delete', {
+        const response = await fetch('api/delete', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -1976,7 +1976,7 @@ async function initAuth() {
     const token = localStorage.getItem('access_token');
     if (token) {
         try {
-            const response = await fetch('/api/auth/session', {
+            const response = await fetch('api/auth/session', {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             if (response.ok) {
@@ -1990,7 +1990,15 @@ async function initAuth() {
             updateAuthUI();
         }
     } else {
-        updateAuthUI();
+        // Version en ligne : le mot de passe d'entrée suffit, le serveur valide
+        // la session sans jeton. Sur le Pi, il répond 401 et rien ne change.
+        try {
+            const response = await fetch('api/auth/session');
+            if (response.ok) setLoggedIn();
+            else updateAuthUI();
+        } catch {
+            updateAuthUI();
+        }
     }
     setupAuthModals();
     setupLogsModal();
@@ -2061,7 +2069,7 @@ function setupAuthModals() {
             const password = (document.getElementById('login-password') as HTMLInputElement).value;
 
             try {
-                const response = await fetch('/api/auth/login', {
+                const response = await fetch('api/auth/login', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ password })
@@ -2095,7 +2103,7 @@ function setupLogsModal() {
             if (logsContent) logsContent.innerHTML = 'Chargement...';
             try {
                 const token = localStorage.getItem('access_token');
-                const response = await fetch('/api/logs', {
+                const response = await fetch('api/logs', {
                     headers: { 'Authorization': `Bearer ${token}` }
                 });
                 if (response.ok) {

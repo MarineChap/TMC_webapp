@@ -13,7 +13,7 @@ export class SdmisNewsCarousel {
     private intervalId: number | null = null;
     private refreshIntervalId: number | null = null;
     private readonly FALLBACK_LOGO = 'https://www.sdmis.fr/wp-content/uploads/2021/07/logo-sdmis-fb.png';
-    private readonly API_URL = '/api/sdmis-rss';
+    private readonly API_URL = 'api/sdmis-rss';
 
     constructor(containerId: string) {
         this.containerId = containerId;

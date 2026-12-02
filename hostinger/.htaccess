@@ -1,0 +1,37 @@
+# Application TMC dans un sous-dossier du site Hostinger.
+# Ne pas indexer, pas de liste de fichiers.
+Options -Indexes
+DirectoryIndex index.php
+<IfModule mod_headers.c>
+  Header always set X-Robots-Tag "noindex, nofollow"
+</IfModule>
+
+# Fichiers jamais servis directement
+<FilesMatch "^(config\.php|config\.example\.php|lib\.php|app\.html|schema\.sql|import_db_json\.php|README.*)$">
+  Require all denied
+</FilesMatch>
+
+# Laisse passer l'en-tête Authorization jusqu'à PHP (édition)
+SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1
+
+RewriteEngine On
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+# HTTPS (les règles du .htaccess racine ne s'appliquent pas à ce dossier)
+RewriteCond %{HTTPS} off
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+# Scripts PHP : on ne réécrit plus
+RewriteRule ^(api/index|index|image)\.php$ - [L]
+
+# API
+RewriteRule ^api/(.*)$ api/index.php?route=$1 [QSA,L]
+# Compatibilité avec l'ancien data/db.json lu par le client
+RewriteRule ^data/db\.json$ api/index.php?route=db [QSA,L]
+
+# Fichiers envoyés : uniquement après le mot de passe de lecture
+RewriteRule ^assets/images/.+$ image.php [L]
+
+# /logs et toute autre adresse inconnue : l'application
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^ index.php [L]

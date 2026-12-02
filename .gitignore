@@ -13,3 +13,9 @@ assets/*
 # database/logs on the Pi at every git pull). Only the seed example is tracked.
 data/*
 !data/db.example.json
+
+# Identifiants Hostinger (base MySQL, mots de passe)
+hostinger/config.php
+
+# Build Hostinger (copié dans le site codingresearcher)
+dist/hostinger/
