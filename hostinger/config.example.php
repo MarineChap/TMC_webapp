@@ -1,5 +1,6 @@
 <?php
-// Copier en config.php (jamais versionné) et remplir.
+// Copier en tmc-config.php à côté de public_html/ (hors du web et hors de Git)
+// et le remplir. Un config.php dans ce dossier marche aussi (tests en local).
 return [
     // Base MySQL créée dans hPanel > Bases de données > Gestion
     'db_host' => 'localhost',

@@ -4,11 +4,20 @@
 
 declare(strict_types=1);
 
-if (!is_file(__DIR__ . '/config.php')) {
-    http_response_code(500);
-    exit('config.php manquant : copier config.example.php en config.php et le remplir.');
+// Configuration : de préférence tmc-config.php à côté de public_html/ (hors du
+// web et hors du dépôt Git déployé), sinon config.php dans ce dossier.
+$configFile = null;
+foreach ([dirname(__DIR__, 2) . '/tmc-config.php', __DIR__ . '/config.php'] as $candidate) {
+    if (@is_file($candidate)) {
+        $configFile = $candidate;
+        break;
+    }
 }
-$CONFIG = require __DIR__ . '/config.php';
+if ($configFile === null) {
+    http_response_code(500);
+    exit('Configuration manquante : copier config.example.php en tmc-config.php à côté de public_html/ et le remplir.');
+}
+$CONFIG = require $configFile;
 
 date_default_timezone_set('Europe/Paris');
 

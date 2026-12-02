@@ -14,7 +14,8 @@ demandé une seule fois par navigateur, qui donne aussi le droit de modifier (co
    sitemap.xml, ni dans robots.txt, ni en lien sur le site.
 3. Gestionnaire de fichiers (ou FTP) : envoyer le **contenu** de `dist/hostinger/`
    (y compris `.htaccess`, fichier caché) dans `public_html/tmc-7f3k9q/`.
-4. Sur le serveur, copier `config.example.php` en `config.php` et le remplir : identifiants
+4. Sur le serveur, copier `config.example.php` en `tmc-config.php` **à côté de** `public_html/`
+   (dans `domains/codingresearcher.com/`, hors du web et hors de Git) et le remplir : identifiants
    MySQL, `view_password` (mot de passe unique : accès et édition), `secret`
    (`openssl rand -hex 32`), clé TomTom, URL de l'inventaire (voir le `.env` du Pi).
    Les tables se créent seules à la première visite.
@@ -24,7 +25,12 @@ demandé une seule fois par navigateur, qui donne aussi le droit de modifier (co
 6. Ouvrir https://codingresearcher.com/tmc-7f3k9q/, saisir le mot de passe de lecture.
 
 ## Mises à jour
-Relancer le build, renvoyer `dist/hostinger/` **sans écraser** `config.php` ni `assets/images/`.
+Le site est déployé automatiquement par Hostinger à chaque push de codingresearcher-website.
+
+    ./scripts/publish-to-site.sh          # build + copie dans ../codingresearcher_site/tmc-29ae5f7f/
+    cd ../codingresearcher_site && git add tmc-29ae5f7f && git commit -m "TMC : mise à jour" && git push
+
+Les images envoyées (`assets/images/`) ne sont pas dans Git : le déploiement n'y touche pas.
 
 ## À savoir
 - Changer `view_password` déconnecte tous les écrans.
