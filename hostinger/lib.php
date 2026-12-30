@@ -33,6 +33,29 @@ function cfg(string $key, $default = '')
     return $CONFIG[$key] ?? $default;
 }
 
+// ---------------------------------------------------------------- Fichiers envoyés
+
+// Dossier des images envoyées : tmc-images/ à côté de tmc-config.php, hors de
+// public_html/. Chaque déploiement Git de Hostinger recrée public_html/ et efface
+// ce qui n'est pas dans le dépôt : rien d'envoyé ne doit y être enregistré.
+// En local (config.php dans ce dossier) : assets/images/.
+function images_dir(): string
+{
+    global $configFile;
+    return dirname($configFile) === __DIR__ ? __DIR__ . '/assets/images' : dirname($configFile) . '/tmc-images';
+}
+
+// Chemin d'une image envoyée, ou null. Les adresses restent assets/images/<nom>.
+function find_image(string $name): ?string
+{
+    foreach ([images_dir(), __DIR__ . '/assets/images'] as $dir) {
+        if ($name !== '' && is_file("$dir/$name")) {
+            return "$dir/$name";
+        }
+    }
+    return null;
+}
+
 // ---------------------------------------------------------------- Accès lecture
 
 // Jeton du cookie de lecture : dérivé du mot de passe de lecture. Changer ce mot de

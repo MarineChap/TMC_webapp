@@ -21,7 +21,7 @@ demandé une seule fois par navigateur, qui donne aussi le droit de modifier (co
    Les tables se créent seules à la première visite.
 5. Reprendre les données du Pi (accès SSH Hostinger) : envoyer `data/db.json` dans le dossier, puis
        php import_db_json.php db.json && rm db.json
-   et envoyer les fichiers de `assets/images/` du Pi dans `assets/images/`.
+   et envoyer les fichiers de `assets/images/` du Pi dans `tmc-images/`, à côté de `public_html/`.
 6. Ouvrir https://codingresearcher.com/tmc-7f3k9q/, saisir le mot de passe de lecture.
 
 ## Mises à jour
@@ -30,7 +30,9 @@ Le site est déployé automatiquement par Hostinger à chaque push de codingrese
     ./scripts/publish-to-site.sh          # build + copie dans ../codingresearcher_site/tmc-29ae5f7f/
     cd ../codingresearcher_site && git add tmc-29ae5f7f && git commit -m "TMC : mise à jour" && git push
 
-Les images envoyées (`assets/images/`) ne sont pas dans Git : le déploiement n'y touche pas.
+Les images envoyées sont enregistrées dans `tmc-images/`, à côté de `public_html/` (leur adresse reste
+`assets/images/<nom>`). Ne rien enregistrer dans `public_html/` : chaque déploiement le recrée et efface
+les fichiers absents de Git.
 
 ## À savoir
 - Changer `view_password` déconnecte tous les écrans.

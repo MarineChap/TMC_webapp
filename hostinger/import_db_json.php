@@ -28,4 +28,4 @@ foreach (CATEGORIES as $cat) {
     echo "$cat : " . count($items) . " élément(s)\n";
 }
 db()->commit();
-echo "Import terminé. Pensez à envoyer aussi le contenu de assets/images/.\n";
+echo "Import terminé. Pensez à envoyer aussi les images du Pi dans tmc-images/, à côté de public_html/.\n";

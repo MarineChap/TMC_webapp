@@ -187,8 +187,8 @@ try {
             $images = is_array($item) ? ($item['images'] ?? (isset($item['image']) ? [$item['image']] : [])) : [];
             foreach ((array)$images as $img) {
                 if (is_string($img) && strpos($img, 'assets/images/') === 0) {
-                    $file = __DIR__ . '/../assets/images/' . basename($img);
-                    if (is_file($file)) {
+                    $file = find_image(basename($img));
+                    if ($file !== null) {
                         @unlink($file);
                     }
                 }
@@ -206,9 +206,9 @@ try {
             if (!$files || empty($files['name'])) {
                 fail('No files uploaded', 400);
             }
-            $dir = __DIR__ . '/../assets/images';
-            if (!is_dir($dir)) {
-                mkdir($dir, 0755, true);
+            $dir = images_dir();
+            if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
+                fail("Impossible de créer le dossier des images sur le serveur", 500);
             }
             $allowed = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'mp4', 'webm', 'pdf'];
             $paths = [];

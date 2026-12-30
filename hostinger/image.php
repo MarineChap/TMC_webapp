@@ -19,8 +19,8 @@ $name = basename($uriPath);
 if ($name === 'image.php') {
     $name = basename((string)($_GET['f'] ?? ''));
 }
-$file = __DIR__ . '/assets/images/' . $name;
-if (!is_file($file)) {
+$file = find_image($name);
+if ($file === null) {
     http_response_code(404);
     exit;
 }
